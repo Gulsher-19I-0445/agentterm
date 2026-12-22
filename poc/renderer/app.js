@@ -62,6 +62,7 @@ let diffEditor = null;
 let diffShowing = null; // rel currently in the diff editor
 let fileEditor = null;  // read-only view of a file the session did not change
 let fileShowing = null;
+let mdShowing = null; // rel currently in the markdown preview
 const monacoReady = new Promise(resolve => {
   window.require.config({ paths: { vs: '../node_modules/monaco-editor/min/vs' } });
   window.require(['vs/editor/editor.main'], () => {
@@ -376,9 +377,9 @@ async function renderOutputs() {
 
 function showMarkdown(rel, fileUrl, html, headings) {
   const body = $('#mdBody');
-  const keepScroll = body.dataset.rel === rel ? body.scrollTop : 0;
+  const keepScroll = mdShowing === rel ? body.scrollTop : 0;
   body.innerHTML = html;
-  body.dataset.rel = rel;
+  mdShowing = rel;
   body.dataset.fileUrl = fileUrl;
   const top = Math.min(...headings.map(h => h.level));
   $('#mdOutline').innerHTML = headings.map(h =>

@@ -56,6 +56,9 @@ runPart(async () => {
   md.scrollTop = 0; md.querySelector('a[href^="#"]').click();
   check('B3 heading link navigates', md.scrollTop > 50, md.scrollTop);
   md.style.flex = ''; md.style.height = ''; md.scrollTop = 0;
+  md.querySelector('h1').click();
+  await sleep(300);
+  check('B3 clicking the text keeps the preview', $('#mdHost').classList.contains('active') && /plan\.md\s*\(preview\)/.test($('#outTabs .tab.active').textContent), $('#outTabs').textContent);
   md.querySelector('a[href^="https://example.com"]').click();
   console.log('EXPECT-OPENED https://example.com');
   md.querySelector('a[href="../src/app.js"]').click();
