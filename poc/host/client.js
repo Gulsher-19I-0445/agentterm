@@ -55,7 +55,7 @@ function newAddress(dir) {
   };
 }
 
-// Emits 'data' (id, data), 'exit' (id, exitCode) and 'lost' when the host itself goes away.
+// Emits 'started' (id, pid) before the first output, 'data' (id, data), 'exit' (id, exitCode) and 'lost' when the host itself goes away.
 class PtyHost extends EventEmitter {
   #socket;
   #spawning = new Map();
@@ -95,6 +95,7 @@ class PtyHost extends EventEmitter {
 
   #receive(message) {
     if (message.type === 'data') this.emit('data', message.id, message.data);
+    else if (message.type === 'started') this.emit('started', message.id, message.pid);
     else if (message.type === 'exit') this.emit('exit', message.id, message.exitCode);
     else if (message.type === 'spawned') {
       const { resolve, reject } = this.#spawning.get(message.id);

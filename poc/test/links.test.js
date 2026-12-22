@@ -52,9 +52,10 @@ test('finds files and URLs in terminal output', windowsOnly, async t => {
 });
 
 test('a huge line of output does not freeze the app', async () => {
-  const started = Date.now();
+  const started = process.cpuUsage(); // clock time would fail on a busy machine
   for (const line of ['.'.repeat(200000) + 'x', `https://x${'.'.repeat(200000)}/`, 'a/b '.repeat(50000), ':1'.repeat(100000)]) {
     await findLinks(line, { shell: { kind: 'powershell' }, bases: [os.tmpdir()] });
   }
-  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+  const { user, system } = process.cpuUsage(started);
+  assert.ok(user + system < 5e6, `${(user + system) / 1000} ms of CPU`);
 });

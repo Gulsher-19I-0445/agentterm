@@ -5,6 +5,17 @@ const path = require('path');
 
 const WSL_SHARE = /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)(\\.*)?$/i;
 
+function isInside(root, abs) {
+  const rel = path.relative(root, abs);
+  return !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+// Agents' output and files are untrusted: touching another network share would send it the user's credentials.
+const isLocal = p => !/^[\\/]{2}/.test(p) || WSL_SHARE.test(p);
+
+// Windows has two names for a WSL share. Everything here uses the newer one.
+const oneWslName = p => p.replace(/^\\\\wsl\$\\/i, '\\\\wsl.localhost\\');
+
 const drivePath = (letter, rest) => `${letter.toUpperCase()}:\\${rest.split('/').join('\\')}`;
 
 function windowsToWsl(p) {
@@ -35,9 +46,8 @@ function nativeCandidates(printed, { shell, bases }) {
     return path.isAbsolute(p) ? [p] : bases.map(base => path.join(base, p));
   }
   if (/^[\\/]{2}/.test(printed)) {
-    // Output is untrusted: touching another network share would send it the user's credentials.
     const p = printed.split('/').join('\\');
-    return WSL_SHARE.test(p) ? [p] : [];
+    return isLocal(p) ? [p] : [];
   }
   if (/^[A-Za-z]:[\\/]/.test(printed)) return [path.normalize(printed)];
   if (/^~[\\/]/.test(printed)) return shell.kind === 'wsl' ? [] : [path.join(os.homedir(), printed.slice(2))];
@@ -48,4 +58,4 @@ function nativeCandidates(printed, { shell, bases }) {
   return bases.map(base => path.join(base, printed));
 }
 
-module.exports = { windowsToWsl, wslToWindows, gitBashToWindows, nativeCandidates };
+module.exports = { isInside, isLocal, oneWslName, windowsToWsl, wslToWindows, gitBashToWindows, nativeCandidates };

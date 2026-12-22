@@ -8,6 +8,8 @@ const { findAgent, isWaiting } = require('./agents');
 const { trackGit, trackSnapshot, Ownership, readVersion, isIgnored, toPosix } = require('./changes');
 const { addWorktree, currentBranch, discardWorktree, hasCommits, repoRoot } = require('./git');
 const { findLinks, resolveFile } = require('./links');
+const { isInside, oneWslName } = require('./paths');
+const { Plans } = require('./plans');
 const { launchSpec } = require('./shells');
 const { StatusTracker } = require('./status');
 
@@ -17,11 +19,6 @@ const RECENTLY_ACTIVE_MS = 3000;
 const POLL_MS = 3000;
 
 const isBinary = buf => buf.subarray(0, 8000).includes(0);
-
-function isInside(root, abs) {
-  const rel = path.relative(root, abs);
-  return !rel.startsWith('..') && !path.isAbsolute(rel);
-}
 
 class Session {
   #host;
@@ -38,6 +35,10 @@ class Session {
   #refreshAgain = false;
   #published = '';
   #lastActive = 0;
+  #shell;
+  #startedAt = 0;
+  #pid = null;
+  #lastInput = 0;
 
   constructor({ info, tracker, host, send, peers }) {
     this.info = info;
@@ -59,6 +60,8 @@ class Session {
   async start({ shell, env }) {
     const { id, command, cwd, root } = this.info;
     this.#watch(root);
+    this.#shell = shell;
+    this.#startedAt = Date.now();
     const spec = launchSpec(shell, command, cwd);
     await this.#host.spawn({ id, ...SIZE, file: spec.file, args: spec.args, cwd: spec.cwd, env: { ...env, ...spec.env, AGENTTERM_SESSION: id } });
   }
@@ -75,6 +78,19 @@ class Session {
 
   get active() { return this.#status.status === 'working' || Date.now() - this.#lastActive < RECENTLY_ACTIVE_MS; }
 
+  // What lib/plans.js needs to tell whose agent wrote a plan, or null before its shell is running.
+  get launch() {
+    const { id, agent, cwd, root } = this.info;
+    return this.#pid && { id, agentId: agent.id, cwd, root, shell: this.#shell, startedAt: this.#startedAt, lastInput: this.#lastInput, pid: this.#pid };
+  }
+
+  started(pid) { this.#pid = pid; }
+
+  plans({ files, touched }) {
+    const refs = list => list.map(abs => this.#refFor(abs));
+    this.#send('session:plans', { id: this.info.id, plans: refs(files), touched: refs(touched) });
+  }
+
   output(data) {
     this.#status.output(data);
     this.#send('pty:data', { id: this.info.id, data });
@@ -88,7 +104,7 @@ class Session {
 
   write(data) {
     this.#status.input(data);
-    if (/[\r\n]/.test(data)) this.#lastActive = Date.now();
+    if (/[\r\n]/.test(data)) this.#lastActive = this.#lastInput = Date.now();
     this.#host.write(this.info.id, data);
   }
 
@@ -180,6 +196,10 @@ class Sessions {
   #hostPromise = null;
   #send;
   #worktrees;
+  #plans = new Plans({
+    sessions: () => [...this.#byId.values()].map(session => session.launch).filter(Boolean),
+    publish: (id, plans) => this.#byId.get(id)?.plans(plans),
+  });
 
   constructor({ openHost, findHost, send, worktreesDir }) {
     this.#openHost = openHost;
@@ -196,6 +216,7 @@ class Sessions {
   #use(host) {
     // Reattaching to these is feature A5. Until then nothing can show them, so they must not run on unseen.
     for (const id of host.running) host.kill(id);
+    host.on('started', (id, pid) => this.#byId.get(id)?.started(pid));
     host.on('data', (id, data) => this.#byId.get(id)?.output(data));
     host.on('exit', (id, exitCode) => this.#byId.get(id)?.exited(exitCode));
     host.on('lost', () => {
@@ -214,7 +235,7 @@ class Sessions {
   async create({ agentId, command, folder, isolate, shell }) {
     if (!folder || !fs.existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
     const { id: agent, name, icon } = findAgent(agentId, command);
-    const real = fs.realpathSync.native(folder); // short names and links would not match git's paths
+    const real = oneWslName(fs.realpathSync.native(folder)); // short names and links would not match git's paths
     const info = {
       id: crypto.randomUUID(), agent: { id: agent, name, icon }, command, shell,
       folder, root: real, cwd: real, mode: 'snapshot', branch: null, worktree: null, truncated: false,
@@ -249,6 +270,7 @@ class Sessions {
       const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
       delete env.ELECTRON_RUN_AS_NODE;
       await session.start({ shell, env });
+      this.#plans.watch(shell);
       return info;
     } catch (err) {
       for (const step of undo.reverse()) await step().catch(e => console.error('cleanup failed', e.message));
@@ -265,6 +287,7 @@ class Sessions {
   }
 
   async closeAll() {
+    this.#plans.stop();
     if (!this.#hostPromise) return;
     const host = await this.#hostPromise;
     await Promise.allSettled([...this.#byId.keys()].map(id => this.close(id)));

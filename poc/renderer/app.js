@@ -50,6 +50,7 @@ const state = {
   follow: store.get('follow', true),
   outline: store.get('outline', true),
 };
+const MAX_NEW_TABS = 5;
 const pendingData = new Map(); // pty output that arrives before the session object exists
 
 const active = () => state.sessions.get(state.activeId) || null;
@@ -107,7 +108,7 @@ async function startSession(opts) {
   const ses = {
     info, term, fit, pane,
     title: info.agent.name + (sameAgent ? ` ${sameAgent + 1}` : ''),
-    changes: [], othersChanges: [], showOthers: false, openTabs: [], activeTab: null, status: 'idle',
+    changes: [], othersChanges: [], plans: [], showOthers: false, openTabs: [], activeTab: null, status: 'idle',
   };
   state.sessions.set(info.id, ses);
   state.order.push(info.id);
@@ -214,10 +215,17 @@ function changeRow(c, view, selectedRel) {
     <span class="status st-${c.status}">${c.status}</span></div>`;
 }
 
+function planRow(rel, selectedRel) {
+  return `<div class="row ${rel === selectedRel ? 'selected' : ''}" data-rel="${esc(rel)}" data-view="${kindOf(rel) === 'text' ? 'file' : 'preview'}" title="${esc(rel)} • Written by the agent for this session">
+    ${icon(fileIcon(rel))}<span class="label">${esc(baseName(rel))}</span><span class="desc">${esc(dirName(rel))}</span>
+    <span class="status plan">Plan</span></div>`;
+}
+
 function renderChanges() {
   const s = active();
   const changes = s ? s.changes : [];
-  const artifacts = changes.filter(c => c.status !== 'D' && kindOf(c.path) !== 'text');
+  const plans = s ? s.plans : [];
+  const artifacts = changes.filter(c => c.status !== 'D' && kindOf(c.path) !== 'text' && !plans.includes(c.path));
   const sel = s && s.activeTab;
   $('#changeList').innerHTML = !s
     ? `<div class="placeholder">Files an agent edits show up here.</div>`
@@ -228,12 +236,12 @@ function renderChanges() {
       ${icon(s.showOthers ? 'chevron-down' : 'chevron-right')}<span class="label muted">Likely from other sessions (${s.othersChanges.length})</span></div>`
       + (s.showOthers ? s.othersChanges.map(c => changeRow(c, 'diff', sel)).join('') : '');
   }
-  $('#artifactList').innerHTML = !s ? `<div class="placeholder">Markdown, HTML and images the agent writes.</div>`
-    : artifacts.length ? artifacts.map(c => changeRow(c, 'preview', sel)).join('')
+  $('#artifactList').innerHTML = !s ? `<div class="placeholder">Plans, markdown, HTML and images the agent writes.</div>`
+    : artifacts.length || plans.length ? plans.map(rel => planRow(rel, sel)).join('') + artifacts.map(c => changeRow(c, 'preview', sel)).join('')
       : `<div class="placeholder">No artifacts yet (.md, .html, images).</div>`;
   const setBadge = (el, n) => { el.hidden = !n; el.textContent = n; };
   setBadge($('#changesBadge'), changes.length);
-  setBadge($('#artifactsBadge'), artifacts.length);
+  setBadge($('#artifactsBadge'), plans.length + artifacts.length);
 }
 
 function renderStatus() {
@@ -290,16 +298,18 @@ function renderToolbar(s, tab) {
     return;
   }
   const c = changeFor(s, tab.rel);
-  const parts = tab.rel.split(/[\\/]/);
+  const plan = s.plans.includes(tab.rel);
+  const parts = plan && !c ? [baseName(tab.rel)] : tab.rel.split(/[\\/]/); // agents' folders are long and say little
+  $('#breadcrumbs').title = tab.rel;
   $('#breadcrumbs').innerHTML = parts.map((p, i) =>
     (i ? icon('chevron-right') : '') + (i === parts.length - 1 ? `${icon(fileIcon(tab.rel))}<span style="color:var(--fg)">${esc(p)}</span>` : `<span>${esc(p)}</span>`)).join('')
-    + (c ? `<span class="pill st-${c.status}">${CHANGE_LABEL[c.status]}</span>` : `<span class="pill">Unchanged</span>`);
+    + (c ? `<span class="pill st-${c.status}">${CHANGE_LABEL[c.status]}</span>` : `<span class="pill">${plan ? 'Plan' : 'Unchanged'}</span>`);
   const acts = [followBtn];
   const k = kindOf(tab.rel);
   if (k === 'markdown' && tab.view === 'preview') {
     acts.push(`<button class="icon-btn small ${state.outline ? 'active' : ''}" data-act="outline" title="Toggle outline">${icon('list-tree')}</button>`);
   }
-  if (k !== 'text' && k !== 'image') {
+  if (k !== 'text' && k !== 'image' && (c || !plan)) { // a plan outside the project has no earlier version to compare
     acts.push(tab.view === 'diff'
       ? `<button class="icon-btn small" data-act="preview" title="Open Preview">${icon('open-preview')}</button>`
       : `<button class="icon-btn small" data-act="diff" title="Open Changes">${icon('git-compare')}</button>`);
@@ -500,19 +510,29 @@ api.on('session:changes', ({ id, branch, changes, touched }) => {
 
   const live = new Set(s.changes.filter(c => c.status !== 'D').map(c => c.path));
   const touchedChanged = touched.filter(p => live.has(p));
-  if (state.follow && touchedChanged.length) {
-    const rel = touchedChanged[touchedChanged.length - 1];
-    if (rel !== s.activeTab) {
-      openOutput(rel, viewFor(s, rel));
-      renderStatus();
-      return;
-    }
-  }
-  renderChanges();
   renderStatus();
-  if (s.activeTab && (touched.includes(s.activeTab) || !touched.length)) renderOutputs();
-  else renderOutputTabs(s);
+  showLatest(s, touchedChanged[touchedChanged.length - 1], touched.includes(s.activeTab) || !touched.length);
 });
+
+api.on('session:plans', ({ id, plans, touched }) => {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  // A resumed conversation can bring many files at once; the sidebar lists the rest.
+  for (const rel of plans.filter(p => !s.plans.includes(p) && !s.openTabs.some(t => t.rel === p)).slice(0, MAX_NEW_TABS)) {
+    s.openTabs.push({ rel, view: viewFor(s, rel), line: null });
+    s.activeTab ??= rel;
+  }
+  s.plans = plans;
+  if (id === state.activeId) showLatest(s, touched[0], touched.includes(s.activeTab));
+});
+
+// After an update to the active session: follow the agent to the file it wrote, or refresh what is open.
+function showLatest(s, latest, activeTabChanged) {
+  if (state.follow && latest && latest !== s.activeTab) return openOutput(latest, viewFor(s, latest));
+  renderChanges();
+  if (s.activeTab && activeTabChanged) renderOutputs();
+  else renderOutputTabs(s);
+}
 
 // ---------- new session dialog ----------
 

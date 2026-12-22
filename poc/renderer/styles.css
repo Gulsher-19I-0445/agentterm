@@ -109,6 +109,7 @@ body.no-sidebar #sidebar, body.no-sidebar #sashLeft { display: none; }
 .row .label { overflow: hidden; text-overflow: ellipsis; }
 .row .desc { color: var(--fg-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
 .row .status { flex: none; font-weight: 600; font-size: 12px; width: 14px; text-align: center; }
+.row .status.plan { width: auto; color: var(--fg-dim, #9d9d9d); }
 .row .row-actions { display: none; margin-left: auto; }
 .row:hover .row-actions { display: flex; }
 .st-A { color: var(--added); } .st-M { color: var(--modified); } .st-D { color: var(--deleted); }

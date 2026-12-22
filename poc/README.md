@@ -5,8 +5,8 @@ The Electron app. `../feature_map.json` lists what is done and what is missing.
 ```
 npm install
 npm start
-npm test            # git, shells, PTY host, status, links
-npm run test:app    # drives the real app; opens four windows for about 20 seconds
+npm test            # git, shells, PTY host, status, links, plans
+npm run test:app    # drives the real app; opens five windows for about 25 seconds
 ```
 
 ## Layout
@@ -16,6 +16,7 @@ npm run test:app    # drives the real app; opens four windows for about 20 secon
 - `lib/status.js`: works out Working, Needs you, Idle, Exited or Error from the terminal stream.
 - `lib/changes.js`: what changed since the session started.
 - `lib/shells.js`, `lib/paths.js`, `lib/links.js`: shells, path conversion and clickable paths.
+- `lib/plans.js`: finds plans that agents write in their own folders and links each to its session.
 - `lib/agents/`: one adapter per agent.
 - `renderer/`: the UI, as plain scripts.
 
@@ -28,6 +29,7 @@ Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pa
 - Worktrees are never cleaned up automatically. Remove them with `git worktree remove`. One made for a WSL session is locked, so run `git worktree unlock` first.
 - Closing the window ends its sessions (until A5).
 - Outside git, only the first 5000 files are tracked.
+- Copilot CLI, and any agent inside WSL, records no process id that Windows can trace. Its plans go to the session in the same folder that started before it. An agent run in another terminal in that folder can be mistaken for ours.
 - HTML previews run the page's scripts in a sandboxed frame, which can still reach the network.
 - A folder inside WSL opens only with isolation off. Its changes are checked every 3 seconds, and follow mode does not open them.
 

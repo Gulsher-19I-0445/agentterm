@@ -198,7 +198,7 @@
     },
     {
       "id": "B1", "title": "Watch agents' hidden plan folders", "group": "specs", "pain_point": "P2",
-      "priority": "must", "effort": "M", "milestone": "M1", "status": "todo", "passes": false,
+      "priority": "must", "effort": "M", "milestone": "M1", "status": "in_progress", "passes": false,
       "summary": "Show plans that agents write outside the repo, linked to the right session.",
       "depends_on": [],
       "acceptance": [
@@ -207,7 +207,7 @@
         "Updates to the plan refresh the preview live"
       ],
       "inspiration": ["md-copilot-viewer"],
-      "notes": "Match a Copilot session folder to our session by creation time after launch, or by the cwd recorded in events.jsonl."
+      "notes": "Claude Code is matched to a session by process id, Copilot CLI by the cwd and launch time in events.jsonl. The Claude and live refresh criteria are verified, Claude against the real CLI (2.1.355). Copilot is tested only with files written the way its 0.0.400 source writes them. Missing: a check against the real, signed-in Copilot CLI."
     },
     {
       "id": "B2", "title": "Clickable paths in terminal output", "group": "specs", "pain_point": "P2",

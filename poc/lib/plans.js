@@ -1,0 +1,147 @@
+// Finds the plans agents write in their own folders and gives each to the session whose agent wrote it.
+// An agent's adapter supplies a planSource: runs(since) lists the conversations it has open, as
+// { id, pid, cwd, startedAt }, and files(run) lists the plan files of one of them.
+
+const fsp = require('fs').promises;
+const path = require('path');
+const { AGENTS } = require('./agents');
+const { isInside } = require('./paths');
+const { lineage, parents } = require('./processes');
+const { agentHome } = require('./shells');
+
+const POLL_MS = 1000; // agents write from any shell, and folders inside WSL cannot be watched
+const RETRY_MS = 10000;
+
+const homeKey = shell => shell.distro || '';
+
+const fingerprint = async file => {
+  const stat = await fsp.stat(file).catch(() => null);
+  return stat?.isFile() ? `${stat.size}:${stat.mtimeMs}` : null;
+};
+
+// Without a process id, the likeliest session is the one in the same folder, made for this agent, that has no
+// run yet. Between sessions that all have one, a new run follows typing, so it is the last one typed in.
+function likeliest(run, agentId, sessions, hasRun) {
+  const rank = s => [path.relative(s.cwd, run.cwd) === '', s.agentId === agentId, !hasRun(s)].map(Number);
+  const compare = (a, b) => {
+    const [x, y] = [rank(a), rank(b)];
+    const i = x.findIndex((value, at) => value !== y[at]);
+    if (i >= 0) return y[i] - x[i];
+    return hasRun(a) ? b.lastInput - a.lastInput : a.startedAt - b.startedAt;
+  };
+  return sessions.filter(s => s.startedAt <= run.startedAt && isInside(s.root, run.cwd)).sort(compare)[0] || null;
+}
+
+// One agent's plans in one home folder: the Windows profile, or the home of a WSL distro.
+class PlanFolder {
+  #agentId;
+  #source;
+  #tracesProcesses;
+  #sessions;
+  #links = new Map(); // run id -> { run, sessionId }. Kept after the agent exits, because its plans remain.
+
+  constructor(agent, home, sessions) {
+    this.#agentId = agent.id;
+    this.#source = agent.planSource(home);
+    this.#tracesProcesses = home.tracesProcesses;
+    this.#sessions = sessions;
+  }
+
+  // Map of session id -> plan files.
+  async plans() {
+    await this.#linkNewRuns();
+    const found = new Map(this.#sessions().map(s => [s.id, []]));
+    for (const { run, sessionId } of this.#links.values()) found.get(sessionId)?.push(...await this.#source.files(run));
+    return found;
+  }
+
+  async #linkNewRuns() {
+    const since = Math.min(...this.#sessions().map(s => s.startedAt));
+    const runs = (await this.#source.runs(since)).filter(run => this.#links.get(run.id)?.run.startedAt !== run.startedAt);
+    if (!runs.length) return;
+    const traced = this.#tracesProcesses && runs.some(run => run.pid);
+    const parentOf = traced ? await parents(this.#sessions().map(s => s.shell)) : null;
+    // Sessions are listed again here: one may have opened since, and a run is only matched once.
+    for (const run of runs.sort((a, b) => a.startedAt - b.startedAt)) {
+      this.#links.set(run.id, { run, sessionId: this.#ownerOf(run, parentOf)?.id ?? null });
+    }
+  }
+
+  #ownerOf(run, parentOf) {
+    if (run.pid && parentOf) {
+      const line = lineage(run.pid, parentOf);
+      return this.#sessions().find(s => line.includes(s.pid));
+    }
+    const linked = new Set([...this.#links.values()].map(link => link.sessionId));
+    return likeliest(run, this.#agentId, this.#sessions(), s => linked.has(s.id));
+  }
+}
+
+class Plans {
+  #sessions;
+  #publish;
+  #watched = new Set(); // home keys
+  #seen = new Map(); // session id -> Map of agent id -> Map of file -> fingerprint
+  #timers = new Set();
+  #stopped = false;
+
+  // sessions() lists { id, agentId, cwd, root, startedAt, lastInput, pid, shell }.
+  // publish(id, { files, touched }) runs whenever a session's plans change.
+  constructor({ sessions, publish }) {
+    this.#sessions = sessions;
+    this.#publish = publish;
+  }
+
+  // Each agent has its own loop, so one that is slow or failing does not hold up the others.
+  watch(shell) {
+    const key = homeKey(shell);
+    if (this.#watched.has(key)) return;
+    this.#watched.add(key);
+    const sessions = () => this.#sessions().filter(s => homeKey(s.shell) === key);
+    let home = null;
+    const findHome = () => (home ??= agentHome(shell).catch(err => { home = null; throw err; }));
+    for (const agent of AGENTS.filter(a => a.planSource)) {
+      let folder = null;
+      this.#repeat(async () => {
+        folder ??= new PlanFolder(agent, await findHome(), sessions);
+        if (sessions().length) for (const [id, files] of await folder.plans()) await this.#report(id, agent.id, files);
+      }, `${agent.name} plans`);
+    }
+  }
+
+  stop() {
+    this.#stopped = true;
+    for (const timer of this.#timers) clearTimeout(timer);
+  }
+
+  #repeat(check, name, delay = POLL_MS) {
+    if (this.#stopped) return;
+    const timer = setTimeout(async () => {
+      this.#timers.delete(timer);
+      let next = POLL_MS;
+      try { await check(); } catch (err) { next = RETRY_MS; console.error(`${name}: ${err.message}`); }
+      this.#repeat(check, name, next);
+    }, delay);
+    this.#timers.add(timer);
+  }
+
+  async #report(id, agentId, files) {
+    const now = new Map();
+    for (const file of new Set(files)) {
+      const print = await fingerprint(file);
+      if (print) now.set(file, print);
+    }
+    const open = new Set(this.#sessions().map(s => s.id));
+    for (const old of this.#seen.keys()) if (!open.has(old)) this.#seen.delete(old);
+    if (!open.has(id)) return;
+    if (!this.#seen.has(id)) this.#seen.set(id, new Map());
+    const byAgent = this.#seen.get(id);
+    const before = byAgent.get(agentId) || new Map();
+    byAgent.set(agentId, now);
+    const touched = [...now.keys()].filter(file => before.get(file) !== now.get(file));
+    const removed = [...before.keys()].some(file => !now.has(file));
+    if (touched.length || removed) this.#publish(id, { files: [...byAgent.values()].flatMap(prints => [...prints.keys()]), touched });
+  }
+}
+
+module.exports = { Plans };

@@ -1,8 +1,50 @@
+const fsp = require('fs').promises;
+const path = require('path');
+const { walk } = require('../changes');
+const { JsonLines } = require('../jsonl');
 const { menuPrompt } = require('./prompts');
 
 const MENU = { hint: /\b(enter to (confirm|select)|esc to cancel|cancel with esc)\b/i, question: /\b(Do you want to|Do you trust|Confirm folder trust)\b/i };
+const MAX_FILES = 200;
+const LAUNCHES = new Set(['session.start', 'session.resume']);
+
+// Copilot keeps session-state/<conversation>/ with plan.md, files/ and events.jsonl, which records the folder
+// each time the conversation is started or resumed. It does not record a process id.
+function planSource({ home, vars, toNative }) {
+  const dir = path.join(vars.COPILOT_HOME ? toNative(vars.COPILOT_HOME) : path.join(home, '.copilot'), 'session-state');
+  const logs = new Map(); // conversation -> { events, cwd, startedAt }
+
+  async function run(id, since) {
+    const file = path.join(dir, id, 'events.jsonl');
+    const stat = await fsp.stat(file).catch(() => null);
+    if (!stat || stat.mtimeMs < since) return null;
+    if (!logs.has(id)) logs.set(id, { events: new JsonLines(file), cwd: null, startedAt: 0 });
+    const log = logs.get(id);
+    for (const { type, timestamp, data } of await log.events.read([...LAUNCHES])) {
+      if (!LAUNCHES.has(type)) continue;
+      log.startedAt = Date.parse(timestamp) || log.startedAt;
+      if (typeof data?.context?.cwd === 'string') log.cwd = toNative(data.context.cwd);
+    }
+    return log.cwd && { id, pid: null, cwd: log.cwd, startedAt: log.startedAt };
+  }
+
+  async function filesIn(folder) {
+    const files = [];
+    await walk(folder, MAX_FILES, async (_rel, abs) => files.push(abs));
+    return files;
+  }
+
+  return {
+    async runs(since) {
+      const ids = await fsp.readdir(dir).catch(() => []);
+      return (await Promise.all(ids.map(id => run(id, since)))).filter(Boolean);
+    },
+    files: async ({ id }) => [path.join(dir, id, 'plan.md'), ...await filesIn(path.join(dir, id, 'files'))],
+  };
+}
 
 module.exports = {
   id: 'copilot', name: 'Copilot CLI', command: 'copilot', bin: 'copilot', icon: 'copilot',
   isPrompt: lines => menuPrompt(lines, MENU),
+  planSource,
 };

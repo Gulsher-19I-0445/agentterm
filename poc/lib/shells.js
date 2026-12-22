@@ -1,9 +1,10 @@
 // The shells a session can run in, and how each one starts an agent and stays open afterwards.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
-const { windowsToWsl } = require('./paths');
+const { windowsToWsl, wslToWindows } = require('./paths');
 
 const isWin = process.platform === 'win32';
 
@@ -95,4 +96,15 @@ async function detectShells() {
 const launchSpec = (shell, command, cwd) => available[shell.kind].launch(shell, command, cwd);
 const installedBins = (shell, bins) => available[shell.kind].installed(shell, bins);
 
-module.exports = { detectShells, launchSpec, installedBins };
+const HOME_VARS = ['CLAUDE_CONFIG_DIR', 'COPILOT_HOME'];
+
+// Where agents started from this shell keep their own files. Process ids inside WSL are not Windows ones.
+async function agentHome({ kind, file, distro }) {
+  if (kind !== 'wsl') return { home: os.homedir(), vars: process.env, toNative: p => p, tracesProcesses: true };
+  const toNative = p => wslToWindows(p, distro);
+  const script = `printf '%s\\0' "$HOME" ${HOME_VARS.map(name => `"$${name}"`).join(' ')}`;
+  const [home, ...values] = (await run(file, ['-d', distro, '--exec', 'bash', '-lic', script], { timeout: 20000 })).split('\0');
+  return { home: toNative(home.split('\n').pop()), vars: Object.fromEntries(HOME_VARS.map((name, i) => [name, values[i]])), toNative, tracesProcesses: false };
+}
+
+module.exports = { agentHome, detectShells, launchSpec, installedBins };

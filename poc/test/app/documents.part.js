@@ -19,6 +19,7 @@ runPart(async () => {
   type(a, 'cls; "src/app.js:2:1"; "docs\\plan.md"; "page.html"; "https://example.com/from-terminal"; "src/new.js"');
   await until(() => /^src\/new\.js/m.test(screen(a)));
   await sleep(500);
+  state.follow = false; // a late change event must not open tabs here
   a.activeTab = null; a.openTabs = [];
   await clickText('src/app.js', false);
   check('B2 a plain click does nothing', a.activeTab === null, a.activeTab);

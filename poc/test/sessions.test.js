@@ -71,7 +71,8 @@ test.describe('sessions', { concurrency: true }, () => {
     const linux = run('mktemp', '-d', '/tmp/agentterm-test-XXXXXX');
     cleanup(t, () => run('rm', '-rf', linux));
     const { sessions, changed } = openSessions(t);
-    const info = await sessions.create(options(`\\\\wsl.localhost\\${wsl.distro}${linux.split('/').join('\\')}`, wsl, { command: 'echo hi > made.txt' }));
+    const info = await sessions.create(options(`\\\\wsl$\\${wsl.distro}${linux.split('/').join('\\')}`, wsl, { command: 'echo hi > made.txt' }));
+    assert.match(info.root, /^\\\\wsl\.localhost\\/); // the name agents' folders are compared with
     await until(() => changed(info.id, 'made.txt'), 'the change to be found');
   });
 });

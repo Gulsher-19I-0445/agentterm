@@ -191,4 +191,4 @@ class Ownership {
   isOthers(rel) { return this.#others.has(rel); }
 }
 
-module.exports = { trackGit, trackSnapshot, Ownership, readVersion, isIgnored, toPosix };
+module.exports = { trackGit, trackSnapshot, walk, Ownership, readVersion, isIgnored, toPosix };

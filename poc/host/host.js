@@ -27,7 +27,13 @@ function exitWhenUnused() {
 function spawn({ id, file, args, cwd, env, cols, rows }) {
   const proc = pty.spawn(file, args, { name: 'xterm-256color', cwd, env, cols, rows });
   ptys.set(id, proc);
-  proc.onData(data => broadcast({ type: 'data', id, data }));
+  let announced = false;
+  proc.onData(data => {
+    // Windows has no process id to give until the console has connected.
+    if (!announced) broadcast({ type: 'started', id, pid: proc.pid });
+    announced = true;
+    broadcast({ type: 'data', id, data });
+  });
   proc.onExit(({ exitCode }) => {
     ptys.delete(id);
     broadcast({ type: 'exit', id, exitCode });
