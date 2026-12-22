@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src file:; connect-src 'self'">
+  <title>AgentTerm</title>
+  <link rel="stylesheet" href="../node_modules/@vscode/codicons/dist/codicon.css">
+  <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="titlebar">
+    <div class="tb-left">
+      <span class="codicon codicon-terminal tb-logo"></span>
+      <span class="tb-name">AgentTerm</span>
+    </div>
+    <button id="commandCenter" class="command-center" title="New agent session (Ctrl+Shift+N)">
+      <span class="codicon codicon-search"></span>
+      <span id="ccLabel">Start an agent session…</span>
+    </button>
+    <div class="tb-right">
+      <button class="icon-btn" id="toggleSidebar" title="Toggle Sidebar (Ctrl+B)"><span class="codicon codicon-layout-sidebar-left"></span></button>
+      <button class="icon-btn" id="toggleOutputs" title="Toggle Outputs (Ctrl+Alt+B)"><span class="codicon codicon-layout-sidebar-right"></span></button>
+    </div>
+  </header>
+
+  <div id="workbench">
+    <nav id="activitybar">
+      <button class="ab-item active" id="abAgents" title="Agents (Ctrl+B)"><span class="codicon codicon-hubot"></span></button>
+      <button class="ab-item" id="abOutputs" title="Outputs (Ctrl+Alt+B)"><span class="codicon codicon-git-compare"></span></button>
+      <div class="ab-spacer"></div>
+      <button class="ab-item" id="abDevtools" title="Developer Tools (F12)"><span class="codicon codicon-debug-console"></span></button>
+    </nav>
+
+    <aside id="sidebar">
+      <div class="sb-title">AGENTS</div>
+      <section class="sb-section" id="secSessions">
+        <div class="sb-header">
+          <span class="codicon codicon-chevron-down"></span><span>SESSIONS</span>
+          <div class="sb-actions"><button class="icon-btn small" id="newSessionBtn" title="New Agent Session"><span class="codicon codicon-add"></span></button></div>
+        </div>
+        <div class="sb-body" id="sessionList"></div>
+      </section>
+      <section class="sb-section grow" id="secChanges">
+        <div class="sb-header">
+          <span class="codicon codicon-chevron-down"></span><span>CHANGES</span><span class="badge" id="changesBadge" hidden></span>
+          <div class="sb-actions"><button class="icon-btn small" id="refreshBtn" title="Refresh"><span class="codicon codicon-refresh"></span></button></div>
+        </div>
+        <div class="sb-body" id="changeList"></div>
+      </section>
+      <section class="sb-section" id="secArtifacts">
+        <div class="sb-header">
+          <span class="codicon codicon-chevron-down"></span><span>ARTIFACTS</span><span class="badge" id="artifactsBadge" hidden></span>
+        </div>
+        <div class="sb-body" id="artifactList"></div>
+      </section>
+    </aside>
+    <div class="sash" id="sashLeft"></div>
+
+    <main id="center">
+      <div class="tabs" id="termTabs"></div>
+      <div id="termHost"></div>
+      <div id="welcome" class="welcome"></div>
+    </main>
+    <div class="sash" id="sashRight"></div>
+
+    <section id="outputs">
+      <div class="tabs" id="outTabs"></div>
+      <div class="out-toolbar" id="outToolbar">
+        <div class="breadcrumbs" id="breadcrumbs"></div>
+        <div class="out-actions" id="outActions"></div>
+      </div>
+      <div id="outBody">
+        <div id="diffHost" class="out-view"></div>
+        <div id="fileHost" class="out-view"></div>
+        <div id="mdHost" class="out-view"><article id="mdBody" class="markdown-body"></article><nav id="mdOutline" aria-label="Outline"></nav></div>
+        <iframe id="frameHost" class="out-view" sandbox="allow-scripts"></iframe>
+        <div id="imgHost" class="out-view"><img alt=""></div>
+        <div id="outEmpty" class="out-view out-empty"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer id="statusbar">
+    <div class="sb-left" id="statusLeft"></div>
+    <div class="sb-right" id="statusRight"></div>
+  </footer>
+
+  <div id="modalBackdrop" hidden>
+    <div class="quick-input" id="newSessionDialog" role="dialog" aria-label="New agent session">
+      <div class="qi-title">New Agent Session</div>
+      <div class="qi-label">Agent</div>
+      <div class="qi-list" id="agentPicker"></div>
+      <div class="qi-row">
+        <span class="codicon codicon-terminal"></span>
+        <input id="commandInput" placeholder="Command to run (any CLI agent)" spellcheck="false">
+      </div>
+      <div class="qi-label">Shell</div>
+      <div class="qi-row">
+        <span class="codicon codicon-terminal-powershell"></span>
+        <select id="shellInput" aria-label="Shell"></select>
+      </div>
+      <div class="qi-label">Folder</div>
+      <div class="qi-row">
+        <span class="codicon codicon-folder"></span>
+        <input id="folderInput" spellcheck="false" placeholder="C:\path\to\project">
+        <button class="btn secondary" id="browseBtn">Browse…</button>
+      </div>
+      <label class="qi-check"><input type="checkbox" id="isolateInput" checked>
+        Isolate in a new git worktree and branch <span class="muted">(git repos only — keeps the agent's changes separate)</span></label>
+      <div class="qi-error" id="dialogError" hidden></div>
+      <div class="qi-buttons">
+        <button class="btn secondary" id="cancelBtn">Cancel</button>
+        <button class="btn primary" id="startBtn">Start <span class="kbd">Enter</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- UMD bundles must load before Monaco's AMD loader defines `define`. -->
+  <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="../node_modules/marked/lib/marked.umd.js"></script>
+  <script src="../node_modules/dompurify/dist/purify.min.js"></script>
+  <script src="../node_modules/monaco-editor/min/vs/loader.js"></script>
+  <script src="markdown.js"></script>
+  <script src="terminal.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

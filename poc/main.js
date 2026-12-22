@@ -1,0 +1,131 @@
+// AgentTerm main process: the window and its IPC. Sessions live in lib/, PTYs in the host/ process.
+
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { AGENTS } = require('./lib/agents');
+const { Sessions } = require('./lib/sessions');
+const { detectShells, installedBins } = require('./lib/shells');
+const { PtyHost } = require('./host/client');
+
+const isWin = process.platform === 'win32';
+
+let win = null;
+let shellsFound = null;
+
+function send(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+const sessions = new Sessions({
+  openHost: () => PtyHost.open(app.getPath('userData')),
+  findHost: () => PtyHost.find(app.getPath('userData')),
+  send,
+  worktreesDir: path.join(app.getPath('userData'), 'worktrees'),
+});
+
+const shells = () => (shellsFound ??= detectShells());
+
+async function findShell(kind) {
+  const all = await shells();
+  return all.find(s => s.kind === kind) || all[0];
+}
+
+function openExternal(url) {
+  if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+}
+
+// ---------- IPC ----------
+
+ipcMain.handle('shells:list', async () => (await shells()).map(({ kind, name }) => ({ kind, name })));
+
+ipcMain.handle('agents:detect', async (_e, kind) => {
+  const installed = await installedBins(await findShell(kind), AGENTS.map(a => a.bin).filter(Boolean)).catch(() => []);
+  return AGENTS.map(({ id, name, command, bin, icon }) => ({ id, name, command, bin, icon, installed: !bin || installed.includes(bin) }));
+});
+
+ipcMain.handle('app:defaults', () => ({ cwd: process.cwd(), home: app.getPath('home'), platform: process.platform }));
+
+ipcMain.handle('dialog:pickFolder', async (_e, defaultPath) => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], defaultPath });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+ipcMain.handle('session:create', async (_e, { shellKind, ...opts }) => {
+  try { return { ok: true, session: await sessions.create({ ...opts, shell: await findShell(shellKind) }) }; }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+
+ipcMain.handle('session:kill', (_e, id) => sessions.close(id));
+ipcMain.handle('session:refresh', (_e, id) => sessions.get(id)?.refresh());
+ipcMain.handle('session:file', (_e, { id, ref }) => sessions.get(id)?.file(ref) ?? null);
+ipcMain.handle('session:links', (_e, { id, text }) => sessions.get(id)?.links(text) ?? []);
+ipcMain.handle('session:linkedFile', (_e, { id, fromUrl, href }) => sessions.get(id)?.linkedFile(fromUrl, href) ?? null);
+ipcMain.handle('shell:reveal', (_e, p) => shell.showItemInFolder(p));
+ipcMain.on('shell:openExternal', (_e, url) => openExternal(url));
+ipcMain.on('pty:write', (_e, { id, data }) => sessions.get(id)?.write(data));
+ipcMain.on('pty:resize', (_e, { id, cols, rows }) => { if (cols > 0 && rows > 0) sessions.get(id)?.resize(cols, rows); });
+ipcMain.on('win:devtools', () => win && win.webContents.toggleDevTools());
+
+// ---------- window ----------
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1500, height: 920, minWidth: 900, minHeight: 560,
+    backgroundColor: '#181818',
+    title: 'AgentTerm',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: isWin || process.platform === 'linux' ? { color: '#181818', symbolColor: '#cccccc', height: 35 } : undefined,
+    trafficLightPosition: { x: 12, y: 10 },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  // Rendered documents are untrusted: a link must never replace the app or open a window in it.
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  if (process.env.POC_DEBUG) {
+    win.webContents.on('console-message', e => console.log(`[renderer:${e.level}] ${e.message}`));
+  }
+  if (process.env.POC_SCRIPT) win.webContents.once('did-finish-load', runDebugScript);
+}
+
+// Debug hook: run a script in the renderer, then optionally screenshot and quit.
+async function runDebugScript() {
+  try { await win.webContents.executeJavaScript(fs.readFileSync(process.env.POC_SCRIPT, 'utf8')); }
+  catch (err) { console.error('POC_SCRIPT failed', err); }
+  if (!process.env.POC_SCREENSHOT) return;
+  win.show();
+  win.focus();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const img = await win.capturePage();
+      fs.writeFileSync(process.env.POC_SCREENSHOT, img.toPNG());
+      break;
+    } catch (err) {
+      console.error('capture failed, retrying', err.message);
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+  win.close();
+}
+
+Menu.setApplicationMenu(null);
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit(); // a second UI would take the first one's sessions for leftovers
+} else {
+  app.on('second-instance', () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  app.whenReady().then(async () => {
+    await sessions.endLeftovers();
+    createWindow();
+  });
+  app.on('window-all-closed', async () => {
+    try { await sessions.closeAll(); } catch (err) { console.error('closing sessions failed', err.message); }
+    app.quit();
+  });
+}

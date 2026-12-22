@@ -1,0 +1,743 @@
+'use strict';
+/* AgentTerm renderer.
+ * Center: one terminal per agent session (the conversation).
+ * Left:   sessions, files the agent changed, artifacts it produced.
+ * Right:  outputs — Monaco diffs, rendered markdown, HTML and images, updated live. */
+
+const $ = sel => document.querySelector(sel);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (name, extra = '') => `<span class="codicon codicon-${name} ${extra}"></span>`;
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+const PREVIEW_KIND = { md: 'markdown', markdown: 'markdown', html: 'html', htm: 'html', svg: 'image', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image' };
+const extOf = p => (p.includes('.') ? p.split('.').pop() : '').toLowerCase();
+const kindOf = p => PREVIEW_KIND[extOf(p)] || 'text';
+const baseName = p => p.split(/[\\/]/).pop();
+const dirName = p => p.slice(0, Math.max(0, p.length - baseName(p).length - 1));
+const CHANGE_LABEL = { A: 'Added', M: 'Modified', D: 'Deleted' };
+const SESSION_STATUS = {
+  working: { label: 'Working', icon: 'loading', spin: true },
+  'needs-you': { label: 'Needs you', icon: 'bell-dot' },
+  idle: { label: 'Idle', icon: 'check' },
+  exited: { label: 'Exited', icon: 'debug-stop' },
+  error: { label: 'Error', icon: 'error' },
+};
+
+function fileIcon(p) {
+  const k = kindOf(p);
+  if (k === 'markdown') return 'markdown';
+  if (k === 'html') return 'globe';
+  if (k === 'image') return 'file-media';
+  if (extOf(p) === 'json') return 'json';
+  if (['js', 'ts', 'tsx', 'jsx', 'py', 'go', 'rs', 'java', 'cs', 'c', 'cpp', 'h', 'rb', 'php', 'css', 'scss', 'sh', 'ps1'].includes(extOf(p))) return 'file-code';
+  return 'file';
+}
+
+const state = {
+  agents: [],            // agents, as installed for the selected shell
+  shells: [],
+  shellKind: store.get('shellKind', null),
+  defaults: null,
+  sessions: new Map(),   // id -> session ui state
+  order: [],
+  activeId: null,
+  dialogAgent: 'claude',
+  diffInline: store.get('diffInline', false),
+  follow: store.get('follow', true),
+  outline: store.get('outline', true),
+};
+const pendingData = new Map(); // pty output that arrives before the session object exists
+
+const active = () => state.sessions.get(state.activeId) || null;
+
+// ---------- Monaco ----------
+
+let monaco = null;
+let diffEditor = null;
+let diffShowing = null; // rel currently in the diff editor
+let fileEditor = null;  // read-only view of a file the session did not change
+let fileShowing = null;
+const monacoReady = new Promise(resolve => {
+  window.require.config({ paths: { vs: '../node_modules/monaco-editor/min/vs' } });
+  window.require(['vs/editor/editor.main'], () => {
+    monaco = window.monaco;
+    monaco.editor.defineTheme('agentterm', {
+      base: 'vs-dark', inherit: true, rules: [],
+      colors: { 'editor.background': '#1f1f1f', 'editorGutter.background': '#1f1f1f', 'diffEditor.border': '#2b2b2b' },
+    });
+    monaco.editor.setTheme('agentterm');
+    resolve(monaco);
+  });
+});
+
+function languageFor(p) {
+  const e = '.' + extOf(p);
+  const lang = monaco.languages.getLanguages().find(l => (l.extensions || []).includes(e));
+  return lang ? lang.id : 'plaintext';
+}
+
+// ---------- sessions ----------
+
+async function startSession(opts) {
+  const r = await api.createSession(opts);
+  if (!r.ok) throw new Error(r.error);
+  const info = r.session;
+
+  const pane = document.createElement('div');
+  pane.className = 'term-pane';
+  $('#termHost').append(pane);
+
+  const term = new window.Terminal({
+    fontFamily: '"Cascadia Code", "Cascadia Mono", Consolas, monospace',
+    fontSize: 13, lineHeight: 1.15, cursorBlink: true, scrollback: 10000, allowProposedApi: true,
+    theme: {
+      background: '#1f1f1f', foreground: '#cccccc', cursor: '#aeafad', selectionBackground: '#264f78',
+      black: '#000000', red: '#cd3131', green: '#0dbc79', yellow: '#e5e510', blue: '#2472c8', magenta: '#bc3fbc', cyan: '#11a8cd', white: '#e5e5e5',
+      brightBlack: '#666666', brightRed: '#f14c4c', brightGreen: '#23d18b', brightYellow: '#f5f543', brightBlue: '#3b8eea', brightMagenta: '#d670d6', brightCyan: '#29b8db', brightWhite: '#e5e5e5',
+    },
+  });
+  const fit = new window.FitAddon.FitAddon();
+  term.loadAddon(fit);
+
+  const sameAgent = [...state.sessions.values()].filter(s => s.info.agent.id === info.agent.id).length;
+  const ses = {
+    info, term, fit, pane,
+    title: info.agent.name + (sameAgent ? ` ${sameAgent + 1}` : ''),
+    changes: [], othersChanges: [], showOthers: false, openTabs: [], activeTab: null, status: 'idle',
+  };
+  state.sessions.set(info.id, ses);
+  state.order.push(info.id);
+
+  term.onData(d => api.write(info.id, d));
+  terminalInput.attachClipboard(term, pane);
+  terminalInput.attachLinks(term, pane, {
+    findLinks: text => api.findLinks(info.id, text),
+    open: link => (link.type === 'url' ? api.openExternal(link.url) : openOutput(link.ref, viewFor(ses, link.ref), link.line)),
+    openUri: uri => followLink(uri, uri),
+  });
+
+  activate(info.id);
+  term.open(pane);
+  for (const chunk of pendingData.get(info.id) || []) term.write(chunk);
+  pendingData.delete(info.id);
+  fitActive();
+  term.focus();
+
+  const recent = store.get('recentFolders', []).filter(f => f !== opts.folder);
+  store.set('recentFolders', [opts.folder, ...recent].slice(0, 6));
+  return ses;
+}
+
+async function closeSession(id) {
+  const ses = state.sessions.get(id);
+  if (!ses) return;
+  await api.killSession(id);
+  ses.term.dispose();
+  ses.pane.remove();
+  state.sessions.delete(id);
+  state.order = state.order.filter(x => x !== id);
+  if (state.activeId === id) state.activeId = null;
+  activate(state.activeId || state.order[state.order.length - 1] || null);
+}
+
+function activate(id) {
+  state.activeId = id;
+  for (const s of state.sessions.values()) s.pane.classList.toggle('active', s.info.id === id);
+  document.body.classList.toggle('has-sessions', state.sessions.size > 0);
+  diffShowing = null;
+  renderAll();
+  requestAnimationFrame(() => { fitActive(); const s = active(); if (s) s.term.focus(); });
+}
+
+function fitActive() {
+  const s = active();
+  if (!s || !s.pane.classList.contains('active') || !s.pane.offsetWidth) return;
+  try { s.fit.fit(); } catch {}
+  api.resize(s.info.id, s.term.cols, s.term.rows);
+}
+
+// ---------- rendering: chrome ----------
+
+function renderAll() {
+  renderTermTabs();
+  renderSessionList();
+  renderChanges();
+  renderOutputs();
+  renderStatus();
+  renderTitle();
+}
+
+function sessionDot(s) {
+  return `<span class="dot ${s.status}" title="${SESSION_STATUS[s.status].label}"></span>`;
+}
+
+function renderTitle() {
+  const s = active();
+  $('#ccLabel').textContent = s ? `${s.title} — ${baseName(s.info.folder)}` : 'Start an agent session…';
+}
+
+function renderTermTabs() {
+  const host = $('#termTabs');
+  host.innerHTML = state.order.map(id => {
+    const s = state.sessions.get(id);
+    return `<div class="tab ${id === state.activeId ? 'active' : ''}" data-id="${id}" title="${esc(s.info.command || 'shell')} — ${esc(s.info.cwd)}">
+      ${sessionDot(s)} ${icon(s.info.agent.icon)} <span class="label">${esc(s.title)}</span>
+      <button class="icon-btn small close" data-close="${id}" title="Close session">${icon('close')}</button></div>`;
+  }).join('') + `<button class="icon-btn" style="margin:5px 6px" id="tabsNew" title="New Agent Session (Ctrl+Shift+N)">${icon('add')}</button>`;
+}
+
+function renderSessionList() {
+  const host = $('#sessionList');
+  if (!state.sessions.size) {
+    host.innerHTML = `<div class="placeholder">No agents running.<br><a data-action="new">Start an agent session</a></div>`;
+    return;
+  }
+  host.innerHTML = state.order.map(id => {
+    const s = state.sessions.get(id);
+    const where = s.info.branch ? `${icon('git-branch')} ${esc(s.info.branch)}` : esc(s.info.cwd);
+    const n = s.changes.length;
+    return `<div class="row session-row ${id === state.activeId ? 'selected' : ''}" data-id="${id}">
+      ${sessionDot(s)}
+      <div class="info"><span class="label">${esc(s.title)} <span class="state ${s.status}">${SESSION_STATUS[s.status].label}</span></span>
+        <span class="sub"><span>${where}</span> · ${n} change${n === 1 ? '' : 's'}</span></div>
+      <div class="row-actions"><button class="icon-btn small" data-close="${id}" title="Close session">${icon('close')}</button></div></div>`;
+  }).join('');
+}
+
+function changeRow(c, view, selectedRel) {
+  return `<div class="row ${c.status === 'D' ? 'deleted' : ''} ${c.path === selectedRel ? 'selected' : ''}" data-rel="${esc(c.path)}" data-view="${view}" title="${esc(c.path)} • ${CHANGE_LABEL[c.status] || c.status}">
+    ${icon(fileIcon(c.path))}<span class="label">${esc(baseName(c.path))}</span><span class="desc">${esc(dirName(c.path))}</span>
+    <span class="status st-${c.status}">${c.status}</span></div>`;
+}
+
+function renderChanges() {
+  const s = active();
+  const changes = s ? s.changes : [];
+  const artifacts = changes.filter(c => c.status !== 'D' && kindOf(c.path) !== 'text');
+  const sel = s && s.activeTab;
+  $('#changeList').innerHTML = !s
+    ? `<div class="placeholder">Files an agent edits show up here.</div>`
+    : changes.length ? changes.map(c => changeRow(c, 'diff', sel)).join('')
+      : `<div class="placeholder">No changes yet. Edits the agent makes in<br><span class="muted">${esc(s.info.root)}</span><br>will appear here live.</div>`;
+  if (s && s.othersChanges.length) {
+    $('#changeList').innerHTML += `<div class="row others" data-action="others" title="Written while this session was quiet and another session was active">
+      ${icon(s.showOthers ? 'chevron-down' : 'chevron-right')}<span class="label muted">Likely from other sessions (${s.othersChanges.length})</span></div>`
+      + (s.showOthers ? s.othersChanges.map(c => changeRow(c, 'diff', sel)).join('') : '');
+  }
+  $('#artifactList').innerHTML = !s ? `<div class="placeholder">Markdown, HTML and images the agent writes.</div>`
+    : artifacts.length ? artifacts.map(c => changeRow(c, 'preview', sel)).join('')
+      : `<div class="placeholder">No artifacts yet (.md, .html, images).</div>`;
+  const setBadge = (el, n) => { el.hidden = !n; el.textContent = n; };
+  setBadge($('#changesBadge'), changes.length);
+  setBadge($('#artifactsBadge'), artifacts.length);
+}
+
+function renderStatus() {
+  const s = active();
+  const L = [], R = [];
+  if (s) {
+    L.push(`<div class="item remote">${icon(s.info.agent.icon)} ${esc(s.title)}</div>`);
+    if (s.info.branch) L.push(`<div class="item">${icon('git-branch')} ${esc(s.info.branch)}</div>`);
+    if (s.info.worktree) L.push(`<div class="item clickable" data-reveal="${esc(s.info.worktree)}" title="${esc(s.info.worktree)}">${icon('worktree')} worktree</div>`);
+    if (s.info.mode === 'snapshot') L.push(`<div class="item" title="Not a git repo: changes are tracked against a snapshot taken at session start">${icon('eye')} ${s.info.truncated ? 'first 5000 files tracked' : 'snapshot tracking'}</div>`);
+    R.push(`<div class="item">${icon('diff')} ${s.changes.length} change${s.changes.length === 1 ? '' : 's'}</div>`);
+    R.push(`<div class="item">${icon(SESSION_STATUS[s.status].icon, SESSION_STATUS[s.status].spin ? 'codicon-modifier-spin' : '')} ${SESSION_STATUS[s.status].label}</div>`);
+    R.push(`<div class="item clickable" data-reveal="${esc(s.info.cwd)}" title="Reveal in file explorer">${icon('folder')} ${esc(s.info.cwd)}</div>`);
+  } else {
+    L.push(`<div class="item remote">${icon('terminal')} AgentTerm</div>`);
+    R.push(`<div class="item">${state.agents.filter(a => a.installed && a.bin).length} agent CLIs detected</div>`);
+  }
+  $('#statusLeft').innerHTML = L.join('');
+  $('#statusRight').innerHTML = R.join('');
+}
+
+// ---------- rendering: outputs panel ----------
+
+let renderToken = 0;
+
+function showView(id) {
+  for (const v of document.querySelectorAll('.out-view')) v.classList.toggle('active', v.id === id);
+}
+
+function showMessage(iconName, big, small = '') {
+  $('#outEmpty').innerHTML = `${icon(iconName)}<div class="big">${big}</div><div class="small">${small}</div>`;
+  showView('outEmpty');
+}
+
+const changeFor = (s, rel) => [...s.changes, ...s.othersChanges].find(c => c.path === rel);
+const TAB_VIEW = { diff: '(diff)', preview: '(preview)', file: '(read-only)' };
+
+function renderOutputTabs(s) {
+  $('#outTabs').innerHTML = s ? s.openTabs.map(t => {
+    const c = changeFor(s, t.rel);
+    return `<div class="tab ${t.rel === s.activeTab ? 'active' : ''}" data-rel="${esc(t.rel)}" title="${esc(t.rel)}">
+      ${icon(t.view === 'diff' ? 'git-compare' : fileIcon(t.rel))}
+      <span class="label">${esc(baseName(t.rel))}</span><span class="tag">${TAB_VIEW[t.view]}</span>
+      ${c ? `<span class="status st-${c.status}" style="font-size:11px;font-weight:600">${c.status}</span>` : ''}
+      <button class="icon-btn small close" data-close-out="${esc(t.rel)}" title="Close">${icon('close')}</button></div>`;
+  }).join('') : '';
+}
+
+function renderToolbar(s, tab) {
+  const followBtn = `<button class="icon-btn small ${state.follow ? 'active' : ''}" data-act="follow" title="${state.follow ? 'Following agent: auto-opens files as they change (click to stop)' : 'Follow agent: auto-open files as the agent changes them'}">${icon(state.follow ? 'eye' : 'eye-closed')}</button>`;
+  if (!s || !tab) {
+    $('#breadcrumbs').innerHTML = s ? `<span class="muted">Outputs</span>` : '';
+    $('#outActions').innerHTML = s ? followBtn : '';
+    return;
+  }
+  const c = changeFor(s, tab.rel);
+  const parts = tab.rel.split(/[\\/]/);
+  $('#breadcrumbs').innerHTML = parts.map((p, i) =>
+    (i ? icon('chevron-right') : '') + (i === parts.length - 1 ? `${icon(fileIcon(tab.rel))}<span style="color:var(--fg)">${esc(p)}</span>` : `<span>${esc(p)}</span>`)).join('')
+    + (c ? `<span class="pill st-${c.status}">${CHANGE_LABEL[c.status]}</span>` : `<span class="pill">Unchanged</span>`);
+  const acts = [followBtn];
+  const k = kindOf(tab.rel);
+  if (k === 'markdown' && tab.view === 'preview') {
+    acts.push(`<button class="icon-btn small ${state.outline ? 'active' : ''}" data-act="outline" title="Toggle outline">${icon('list-tree')}</button>`);
+  }
+  if (k !== 'text' && k !== 'image') {
+    acts.push(tab.view === 'diff'
+      ? `<button class="icon-btn small" data-act="preview" title="Open Preview">${icon('open-preview')}</button>`
+      : `<button class="icon-btn small" data-act="diff" title="Open Changes">${icon('git-compare')}</button>`);
+  }
+  if (tab.view === 'diff') {
+    acts.push(`<button class="icon-btn small" data-act="inline" title="${state.diffInline ? 'Side-by-side view' : 'Inline view'}">${icon(state.diffInline ? 'diff' : 'diff-single')}</button>`);
+  }
+  acts.push(`<button class="icon-btn small" data-act="reveal" title="Reveal in File Explorer">${icon('folder-opened')}</button>`);
+  $('#outActions').innerHTML = acts.join('');
+}
+
+async function renderOutputs() {
+  const s = active();
+  const tab = s && s.openTabs.find(t => t.rel === s.activeTab);
+  renderOutputTabs(s);
+  renderToolbar(s, tab);
+  const token = ++renderToken;
+
+  if (!s) return showMessage('git-compare', 'Agent outputs', 'Start a session, then watch diffs, markdown docs, HTML artifacts and images appear here as the agent writes them.');
+  if (!tab) {
+    return showMessage('eye', s.changes.length ? 'Select a change to inspect it' : 'Waiting for the agent to change something…',
+      state.follow ? 'Follow mode is on: files open here automatically as the agent edits them.' : 'Pick a file from Changes or Artifacts in the sidebar.');
+  }
+
+  const data = await api.getFile(s.info.id, tab.rel);
+  if (token !== renderToken || !data) return;
+  const kind = kindOf(tab.rel);
+
+  if (data.tooLarge) return showMessage('warning', 'File too large to display', esc(tab.rel));
+
+  if (tab.view === 'preview' && !data.exists) return showMessage('trash', 'File was deleted', esc(tab.rel));
+  if (tab.view === 'preview' || kind === 'image') {
+    if (kind === 'image') {
+      $('#imgHost img').src = `${data.fileUrl}?t=${Date.now()}`;
+      return showView('imgHost');
+    }
+    if (kind === 'html') {
+      const f = $('#frameHost');
+      f.src = `${data.fileUrl}?t=${Date.now()}`;
+      return showView('frameHost');
+    }
+    await monacoReady;
+    const { html, headings } = await markdownPreview.render(data.modified, { fileUrl: data.fileUrl, monaco });
+    if (token !== renderToken) return;
+    showMarkdown(tab.rel, data.fileUrl, html, headings);
+    return;
+  }
+
+  if (data.binary) return showMessage('file-binary', 'Binary file changed', esc(tab.rel));
+  await monacoReady;
+  if (token !== renderToken) return;
+  if (tab.view === 'file') {
+    showView('fileHost');
+    showFile(tab.rel, data.modified);
+  } else {
+    showView('diffHost');
+    showDiff(tab.rel, data);
+  }
+  if (tab.line) {
+    revealLine(tab.view === 'file' ? fileEditor : diffEditor.getModifiedEditor(), tab.line);
+    tab.line = null;
+  }
+}
+
+function showMarkdown(rel, fileUrl, html, headings) {
+  const body = $('#mdBody');
+  const keepScroll = body.dataset.rel === rel ? body.scrollTop : 0;
+  body.innerHTML = html;
+  body.dataset.rel = rel;
+  body.dataset.fileUrl = fileUrl;
+  const top = Math.min(...headings.map(h => h.level));
+  $('#mdOutline').innerHTML = headings.map(h =>
+    `<div class="outline-item" data-heading="${esc(h.id)}" style="padding-left:${10 + (h.level - top) * 12}px" title="${esc(h.text)}">${esc(h.text)}</div>`).join('');
+  $('#mdOutline').hidden = !state.outline || !headings.length;
+  showView('mdHost');
+  body.scrollTop = keepScroll;
+}
+
+function scrollToHeading(id) {
+  const heading = [...$('#mdBody').querySelectorAll('[id]')].find(el => el.id === id);
+  if (heading) heading.scrollIntoView({ block: 'start' });
+}
+
+async function followLink(href, fromUrl) {
+  if (/^https?:/i.test(href)) return api.openExternal(href);
+  const s = active();
+  const ref = s && await api.linkedFile(s.info.id, fromUrl, href);
+  if (ref) openOutput(ref, viewFor(s, ref));
+}
+
+function showFile(rel, text) {
+  if (!fileEditor) {
+    fileEditor = monaco.editor.create($('#fileHost'), {
+      theme: 'agentterm', automaticLayout: true, readOnly: true, minimap: { enabled: false },
+      scrollBeyondLastLine: false, fontSize: 13, fontFamily: '"Cascadia Code", Consolas, monospace',
+    });
+  }
+  const current = fileEditor.getModel();
+  if (current && fileShowing === rel) {
+    if (current.getValue() !== text) current.setValue(text);
+    return;
+  }
+  fileEditor.setModel(monaco.editor.createModel(text, languageFor(rel)));
+  if (current) current.dispose();
+  fileShowing = rel;
+}
+
+function revealLine(editor, line) {
+  editor.setPosition({ lineNumber: line, column: 1 });
+  editor.revealLineInCenter(line);
+}
+
+function showDiff(rel, data) {
+  if (!diffEditor) {
+    diffEditor = monaco.editor.createDiffEditor($('#diffHost'), {
+      theme: 'agentterm', automaticLayout: true, readOnly: true, originalEditable: false,
+      renderSideBySide: !state.diffInline, useInlineViewWhenSpaceIsLimited: true,
+      minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 13,
+      fontFamily: '"Cascadia Code", Consolas, monospace', renderOverviewRuler: true,
+      hideUnchangedRegions: { enabled: true, contextLineCount: 3 },
+    });
+  }
+  const current = diffEditor.getModel();
+  if (current && diffShowing === rel) {
+    // Same file re-rendered (agent edited it again): update in place to keep scroll position.
+    if (current.original.getValue() !== data.original) current.original.setValue(data.original);
+    if (current.modified.getValue() !== data.modified) current.modified.setValue(data.modified);
+    return;
+  }
+  const lang = languageFor(rel);
+  diffEditor.setModel({
+    original: monaco.editor.createModel(data.original, lang),
+    modified: monaco.editor.createModel(data.modified, lang),
+  });
+  if (current) { current.original.dispose(); current.modified.dispose(); }
+  diffShowing = rel;
+}
+
+// Rendered kinds open as a preview; code opens as a diff when the session changed it.
+function viewFor(s, rel) {
+  if (kindOf(rel) !== 'text') return 'preview';
+  return changeFor(s, rel) ? 'diff' : 'file';
+}
+
+function openOutput(rel, view, line = null) {
+  const s = active();
+  if (!s) return;
+  const existing = s.openTabs.find(t => t.rel === rel);
+  if (existing) Object.assign(existing, { view, line });
+  else s.openTabs.push({ rel, view, line });
+  s.activeTab = rel;
+  document.body.classList.remove('no-outputs');
+  renderChanges();
+  renderOutputs();
+}
+
+function closeOutput(rel) {
+  const s = active();
+  if (!s) return;
+  const i = s.openTabs.findIndex(t => t.rel === rel);
+  if (i < 0) return;
+  s.openTabs.splice(i, 1);
+  if (s.activeTab === rel) s.activeTab = (s.openTabs[i] || s.openTabs[i - 1] || {}).rel || null;
+  renderChanges();
+  renderOutputs();
+}
+
+// ---------- events from main ----------
+
+api.on('pty:data', ({ id, data }) => {
+  const s = state.sessions.get(id);
+  if (s) s.term.write(data);
+  else { if (!pendingData.has(id)) pendingData.set(id, []); pendingData.get(id).push(data); }
+});
+
+api.on('pty:exit', ({ id, exitCode }) => {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  s.term.write(`\r\n\x1b[90m[process exited with code ${exitCode}]\x1b[0m\r\n`);
+});
+
+api.on('session:status', ({ id, status }) => {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  s.status = status;
+  renderTermTabs(); renderSessionList();
+  if (id === state.activeId) renderStatus();
+});
+
+api.on('session:changes', ({ id, branch, changes, touched }) => {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  s.info.branch = branch;
+  s.changes = changes.filter(c => !c.others);
+  s.othersChanges = changes.filter(c => c.others);
+  renderSessionList();
+  if (id !== state.activeId) return;
+
+  const live = new Set(s.changes.filter(c => c.status !== 'D').map(c => c.path));
+  const touchedChanged = touched.filter(p => live.has(p));
+  if (state.follow && touchedChanged.length) {
+    const rel = touchedChanged[touchedChanged.length - 1];
+    if (rel !== s.activeTab) {
+      openOutput(rel, viewFor(s, rel));
+      renderStatus();
+      return;
+    }
+  }
+  renderChanges();
+  renderStatus();
+  if (s.activeTab && (touched.includes(s.activeTab) || !touched.length)) renderOutputs();
+  else renderOutputTabs(s);
+});
+
+// ---------- new session dialog ----------
+
+function openDialog(agentId, folder) {
+  state.dialogAgent = agentId || state.dialogAgent || 'claude';
+  $('#folderInput').value = folder || store.get('recentFolders', [])[0] || state.defaults.cwd;
+  $('#dialogError').hidden = true;
+  $('#startBtn').disabled = false;
+  $('#shellInput').value = state.shellKind;
+  renderAgentPicker();
+  $('#modalBackdrop').hidden = false;
+  $('#commandInput').focus();
+  $('#commandInput').select();
+}
+
+function closeDialog() {
+  $('#modalBackdrop').hidden = true;
+  const s = active();
+  if (s) s.term.focus();
+}
+
+function renderAgentPicker() {
+  const items = [...state.agents, { id: 'custom', name: 'Custom command…', command: '', icon: 'edit', installed: true }];
+  $('#agentPicker').innerHTML = items.map(a => `
+    <div class="qi-item ${a.id === state.dialogAgent ? 'selected' : ''}" data-agent="${a.id}">
+      ${icon(a.icon)} <span>${esc(a.name)}</span> <span class="cmd">${esc(a.command)}</span>
+      <span class="tag ${a.installed ? 'ok' : ''}">${a.id === 'custom' ? '' : a.installed ? (a.bin ? 'installed' : '') : 'not found in this shell'}</span>
+    </div>`).join('');
+  const a = state.agents.find(x => x.id === state.dialogAgent);
+  $('#commandInput').value = a ? a.command : '';
+}
+
+async function selectShell(kind) {
+  state.shellKind = kind;
+  store.set('shellKind', kind);
+  const agents = await api.detectAgents(kind);
+  if (state.shellKind !== kind) return; // another shell was picked meanwhile
+  const command = $('#commandInput').value;
+  state.agents = agents;
+  renderAgentPicker();
+  $('#commandInput').value = command;
+}
+
+function moveAgent(delta) {
+  const ids = [...state.agents.map(a => a.id), 'custom'];
+  const i = (ids.indexOf(state.dialogAgent) + delta + ids.length) % ids.length;
+  state.dialogAgent = ids[i];
+  renderAgentPicker();
+}
+
+async function submitDialog() {
+  const folder = $('#folderInput').value.trim();
+  const command = $('#commandInput').value.trim();
+  const btn = $('#startBtn');
+  btn.disabled = true;
+  btn.textContent = 'Starting…';
+  try {
+    await startSession({ agentId: state.dialogAgent, command, folder, shellKind: state.shellKind, isolate: $('#isolateInput').checked });
+    closeDialog();
+  } catch (err) {
+    $('#dialogError').textContent = err.message;
+    $('#dialogError').hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Start <span class="kbd">Enter</span>';
+  }
+}
+
+// ---------- welcome page ----------
+
+function renderWelcome() {
+  const recent = store.get('recentFolders', []);
+  $('#welcome').innerHTML = `
+    <h1>AgentTerm</h1>
+    <div class="tagline">Any CLI coding agent. The terminal is the conversation. Every change stays visible.</div>
+    <div class="cols">
+      <div>
+        <h2>Start</h2>
+        ${state.agents.map(a => a.installed
+          ? `<div class="link-row" data-start="${a.id}">${icon(a.icon)} New ${esc(a.name)} session</div>`
+          : `<div class="link-row missing" title="${esc(a.bin)} was not found on PATH">${icon(a.icon)} ${esc(a.name)} <span class="hint">not installed</span></div>`).join('')}
+        <div class="link-row" data-start="custom">${icon('edit')} Run any other CLI agent…</div>
+        ${recent.length ? `<h2>Recent folders</h2>` + recent.map(f => `<div class="link-row" data-folder="${esc(f)}">${icon('folder')} ${esc(baseName(f))} <span class="hint">${esc(f)}</span></div>`).join('') : ''}
+      </div>
+      <div>
+        <h2>How it works</h2>
+        <div class="card">${icon('terminal')}<b>Terminal first.</b> Each agent runs in a real terminal, exactly as it would on its own. Any CLI works.</div>
+        <div class="card">${icon('worktree')}<b>Isolated by default.</b> In a git repo, each session gets its own worktree and branch, so parallel agents never collide and every diff is theirs alone.</div>
+        <div class="card">${icon('git-compare')}<b>Outputs, live.</b> Changed files, markdown docs, HTML artifacts and images appear in the Outputs panel as the agent writes them. Turn on Follow (${icon('eye')}) to watch in real time.</div>
+      </div>
+    </div>`;
+}
+
+// ---------- layout: sashes and toggles ----------
+
+function initSash(sashId, cssVar, compute) {
+  const sash = $(sashId);
+  sash.addEventListener('mousedown', e => {
+    e.preventDefault();
+    sash.classList.add('dragging');
+    const move = ev => { document.documentElement.style.setProperty(cssVar, compute(ev) + 'px'); fitActive(); };
+    const up = () => {
+      sash.classList.remove('dragging');
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      store.set(cssVar, getComputedStyle(document.documentElement).getPropertyValue(cssVar).trim());
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  });
+  const saved = store.get(cssVar, null);
+  if (saved) document.documentElement.style.setProperty(cssVar, saved);
+}
+
+function toggleSidebar() {
+  document.body.classList.toggle('no-sidebar');
+  $('#abAgents').classList.toggle('active', !document.body.classList.contains('no-sidebar'));
+  requestAnimationFrame(fitActive);
+}
+
+function toggleOutputs() {
+  document.body.classList.toggle('no-outputs');
+  $('#abOutputs').classList.toggle('active', !document.body.classList.contains('no-outputs'));
+  requestAnimationFrame(fitActive);
+}
+
+// ---------- wiring ----------
+
+function wire() {
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-close],[data-close-out],[data-id],[data-rel],[data-start],[data-folder],[data-act],[data-heading],[data-reveal],[data-action],[data-agent],#tabsNew');
+    if (!t) return;
+    if (t.dataset.close) { e.stopPropagation(); return closeSession(t.dataset.close); }
+    if (t.dataset.closeOut) { e.stopPropagation(); return closeOutput(t.dataset.closeOut); }
+    if (t.id === 'tabsNew' || t.dataset.action === 'new') return openDialog();
+    if (t.dataset.agent) { state.dialogAgent = t.dataset.agent; renderAgentPicker(); $('#commandInput').focus(); return; }
+    if (t.dataset.start) return openDialog(t.dataset.start);
+    if (t.dataset.folder) return openDialog(null, t.dataset.folder);
+    if (t.dataset.reveal) return api.reveal(t.dataset.reveal);
+    if (t.dataset.heading) return scrollToHeading(t.dataset.heading);
+    if (t.dataset.action === 'others') { const s = active(); s.showOthers = !s.showOthers; return renderChanges(); }
+    if (t.dataset.act) return toolbarAction(t.dataset.act);
+    if (t.dataset.id) return activate(t.dataset.id);
+    if (t.dataset.rel) {
+      if (t.closest('#outTabs')) { active().activeTab = t.dataset.rel; renderChanges(); return renderOutputs(); }
+      return openOutput(t.dataset.rel, t.dataset.view === 'diff' && kindOf(t.dataset.rel) === 'image' ? 'preview' : t.dataset.view);
+    }
+  });
+
+  $('#mdBody').addEventListener('click', e => {
+    const a = e.target.closest('a[href]');
+    if (!a) return;
+    e.preventDefault();
+    const href = a.getAttribute('href');
+    if (href.startsWith('#')) scrollToHeading(markdownPreview.ID_PREFIX + decodeURIComponent(href.slice(1)));
+    else followLink(href, $('#mdBody').dataset.fileUrl);
+  });
+  $('#shellInput').onchange = e => selectShell(e.target.value);
+  $('#commandCenter').onclick = () => openDialog();
+  $('#newSessionBtn').onclick = e => { e.stopPropagation(); openDialog(); };
+  $('#refreshBtn').onclick = e => { e.stopPropagation(); const s = active(); if (s) api.refresh(s.info.id); };
+  $('#toggleSidebar').onclick = toggleSidebar;
+  $('#toggleOutputs').onclick = toggleOutputs;
+  $('#abAgents').onclick = toggleSidebar;
+  $('#abOutputs').onclick = toggleOutputs;
+  $('#abDevtools').onclick = () => api.toggleDevTools();
+  $('#cancelBtn').onclick = closeDialog;
+  $('#startBtn').onclick = submitDialog;
+  $('#browseBtn').onclick = async () => {
+    const f = await api.pickFolder($('#folderInput').value);
+    if (f) $('#folderInput').value = f;
+  };
+  $('#modalBackdrop').addEventListener('mousedown', e => { if (e.target.id === 'modalBackdrop') closeDialog(); });
+  $('#newSessionDialog').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); closeDialog(); }
+    else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); submitDialog(); }
+    else if (e.target.tagName === 'SELECT') return;
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveAgent(e.key === 'ArrowDown' ? 1 : -1); }
+  });
+
+  window.addEventListener('keydown', e => {
+    const ctrl = e.ctrlKey || e.metaKey;
+    let handled = true;
+    if (ctrl && e.shiftKey && e.code === 'KeyN') openDialog();
+    else if (ctrl && e.altKey && e.code === 'KeyB') toggleOutputs();
+    else if (ctrl && !e.shiftKey && e.code === 'KeyB') toggleSidebar();
+    else if (e.key === 'F12') api.toggleDevTools();
+    else if (ctrl && (e.key === 'PageDown' || e.key === 'PageUp') && state.order.length) {
+      const i = state.order.indexOf(state.activeId);
+      activate(state.order[(i + (e.key === 'PageDown' ? 1 : -1) + state.order.length) % state.order.length]);
+    } else handled = false;
+    if (handled) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
+  new ResizeObserver(() => fitActive()).observe($('#termHost'));
+  initSash('#sashLeft', '--sidebar-w', ev => Math.max(170, Math.min(600, ev.clientX - 48)));
+  initSash('#sashRight', '--outputs-w', ev => Math.max(260, Math.min(window.innerWidth - 400, window.innerWidth - ev.clientX)));
+}
+
+function toolbarAction(act) {
+  const s = active();
+  if (act === 'follow') { state.follow = !state.follow; store.set('follow', state.follow); return renderOutputs(); }
+  if (act === 'outline') { state.outline = !state.outline; store.set('outline', state.outline); return renderOutputs(); }
+  const tab = s && s.openTabs.find(t => t.rel === s.activeTab);
+  if (!tab) return;
+  if (act === 'preview' || act === 'diff') { tab.view = act; diffShowing = null; return renderOutputs(); }
+  if (act === 'inline') {
+    state.diffInline = !state.diffInline;
+    store.set('diffInline', state.diffInline);
+    if (diffEditor) diffEditor.updateOptions({ renderSideBySide: !state.diffInline });
+    return renderToolbar(s, tab);
+  }
+  if (act === 'reveal') api.getFile(s.info.id, tab.rel).then(d => d && api.reveal(d.abs));
+}
+
+async function init() {
+  wire();
+  [state.shells, state.defaults] = await Promise.all([api.listShells(), api.defaults()]);
+  if (!state.shells.some(s => s.kind === state.shellKind)) state.shellKind = state.shells[0].kind;
+  $('#shellInput').innerHTML = state.shells.map(s => `<option value="${esc(s.kind)}">${esc(s.name)}</option>`).join('');
+  state.agents = await api.detectAgents(state.shellKind);
+  state.dialogAgent = (state.agents.find(a => a.installed && a.bin) || state.agents[0]).id;
+  renderWelcome();
+  renderAll();
+}
+
+// Test hook used by POC_SCRIPT debug runs.
+window.__poc = { state, startSession, closeSession, activate, openOutput, openDialog, viewFor, followLink, ready: init() };

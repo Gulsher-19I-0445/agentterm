@@ -1,0 +1,24 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:status']);
+
+contextBridge.exposeInMainWorld('api', {
+  listShells: () => ipcRenderer.invoke('shells:list'),
+  detectAgents: shellKind => ipcRenderer.invoke('agents:detect', shellKind),
+  defaults: () => ipcRenderer.invoke('app:defaults'),
+  pickFolder: defaultPath => ipcRenderer.invoke('dialog:pickFolder', defaultPath),
+  createSession: opts => ipcRenderer.invoke('session:create', opts),
+  killSession: id => ipcRenderer.invoke('session:kill', id),
+  getFile: (id, ref) => ipcRenderer.invoke('session:file', { id, ref }),
+  findLinks: (id, text) => ipcRenderer.invoke('session:links', { id, text }),
+  linkedFile: (id, fromUrl, href) => ipcRenderer.invoke('session:linkedFile', { id, fromUrl, href }),
+  refresh: id => ipcRenderer.invoke('session:refresh', id),
+  reveal: p => ipcRenderer.invoke('shell:reveal', p),
+  openExternal: url => ipcRenderer.send('shell:openExternal', url),
+  write: (id, data) => ipcRenderer.send('pty:write', { id, data }),
+  resize: (id, cols, rows) => ipcRenderer.send('pty:resize', { id, cols, rows }),
+  toggleDevTools: () => ipcRenderer.send('win:devtools'),
+  on: (channel, fn) => {
+    if (EVENTS.has(channel)) ipcRenderer.on(channel, (_e, payload) => fn(payload));
+  },
+});

@@ -1,0 +1,534 @@
+{
+  "$comment": "AgentTerm feature map. Priorities come from the owner's picks in the feature catalog. Agents and the app itself can read this file: update `status` and `passes` as work lands.",
+  "project": "AgentTerm",
+  "description": "Terminal-first desktop workspace for running any CLI coding agent, with plans, specs, diffs and artifacts visible without leaving the app.",
+  "version": 1,
+  "updated": "2026-12-22",
+  "source": "https://claude.ai/artifact/Gxv62qFfBUpxrThtdBbfja",
+  "legend": {
+    "priority": {
+      "must": "Required for the product to be worth using",
+      "should": "Important, scheduled after the musts",
+      "later": "Parked; revisit after launch"
+    },
+    "effort": {
+      "S": "Days",
+      "M": "1-2 weeks",
+      "L": "3+ weeks"
+    },
+    "status": {
+      "todo": "Not started",
+      "partial": "Some of it exists in the POC",
+      "in_progress": "Being built",
+      "done": "All acceptance criteria pass"
+    },
+    "passes": "true only when every acceptance criterion has been verified"
+  },
+  "pain_points": {
+    "P1": "Too many terminal windows, and no way to tell which agent is waiting on me",
+    "P2": "Copilot CLI gives me a spec in markdown and I leave the terminal to read it in VS Code",
+    "P3": "VS Code's Copilot UI shows files I'm not working on, and running several agents there is painful"
+  },
+  "architecture_notes": [
+    "Run PTYs in a separate host process from day one, talking to the UI over a local socket. A5 (sessions survive restarts) and G2 (SSH/WSL) both build on this, so retrofitting it later is expensive.",
+    "Keep one 'agent adapter' module per CLI (Copilot, Claude Code, Codex, Gemini, OpenCode). Each knows its resume command, plan folder, transcript format, hook setup and usage data. A6, B1, E2 and E4 all read from it.",
+    "B5 (feedback on specs) and D4 (feedback on diffs) share one comment model and one 'send to agent' path.",
+    "The plain PTY mode is always the default and fallback. ACP (E1) and hooks (E2) only add precision on top."
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "name": "Daily driver",
+      "goal": "Replace my separate terminal windows with one app, and read Copilot plans without opening VS Code.",
+      "solves": ["P1", "P2", "P3"],
+      "features": ["A1", "A2", "A4", "A6", "A8", "A9", "A10", "B1", "B2", "B3", "C1", "G1"]
+    },
+    {
+      "id": "M2",
+      "name": "Spec loop and persistence",
+      "goal": "Edit and annotate plans and diffs, send feedback to the agent, and keep sessions alive across restarts.",
+      "solves": ["P1", "P2"],
+      "features": ["A5", "A7", "B5", "B7", "D4", "E4"]
+    },
+    {
+      "id": "M3",
+      "name": "Ship and distribute",
+      "goal": "Turn agent work into pull requests, run agents remotely, and install the app on other machines.",
+      "solves": ["P3"],
+      "features": ["D3", "G2", "G6"]
+    },
+    {
+      "id": "M4",
+      "name": "Should-haves",
+      "goal": "Schedule after M3, ordered by dependency first and then by how often the pain shows up.",
+      "features": ["A3", "C3", "C2", "B4", "E2", "D2", "D1", "C5", "B6", "B9", "A11", "C6", "E1", "F3", "F4", "F5", "G3", "G4", "G5"]
+    },
+    {
+      "id": "later",
+      "name": "Parked",
+      "features": ["B8", "C4", "D5", "E3", "F1", "F2"]
+    }
+  ],
+  "features": [
+    {
+      "id": "A1", "title": "Session sidebar with live status", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "done", "passes": true,
+      "summary": "Every agent session in one list with a clear state (Working, Needs you, Idle, Exited, Error), its branch and change count.",
+      "depends_on": ["A2"],
+      "acceptance": [
+        "Each running session shows one of the five states, updated within 2 seconds",
+        "Clicking a session focuses its terminal",
+        "Branch and number of changed files are shown per session"
+      ],
+      "inspiration": ["cmux", "Agent Deck"],
+      "notes": "Verified in the running app by `npm run test:app` (status and changes parts)."
+    },
+    {
+      "id": "A2", "title": "\"Needs you\" detection", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "M", "milestone": "M1", "status": "in_progress", "passes": false,
+      "summary": "Detect when an agent is waiting for input or permission.",
+      "depends_on": [],
+      "acceptance": [
+        "PTY stream is parsed for BEL, OSC 9 / 99 / 777 notifications and OSC 9;4 progress",
+        "A prompt-pattern fallback catches common question and permission prompts for Copilot CLI and Claude Code",
+        "When hooks (E2) are installed, hook events override the heuristics"
+      ],
+      "inspiration": ["cmux"],
+      "notes": "Ships in M1 without E2; E2 adds precision later. Built and tested: notifications, progress and the prompt fallback. Missing: hook events have no source until E2 (the override itself is unit-tested), and Copilot CLI's prompts were not checked against the real program. Claude Code's trust prompt was; its permission prompt was not."
+    },
+    {
+      "id": "A3", "title": "Attention inbox and jump-to-next", "group": "terminals", "pain_point": "P1",
+      "priority": "should", "effort": "S", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "A hotkey jumps to the next session waiting on you; desktop notifications are batched.",
+      "depends_on": ["A2"],
+      "acceptance": [
+        "One hotkey cycles through sessions in the Needs you state, oldest first",
+        "Several sessions changing state within 3 seconds produce one notification"
+      ],
+      "inspiration": ["cmux"]
+    },
+    {
+      "id": "A4", "title": "Split panes and grid view", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "M", "milestone": "M1", "status": "todo", "passes": false,
+      "summary": "Show 2 to 4 sessions at once in splits or a grid, rearrangeable by drag.",
+      "depends_on": [],
+      "acceptance": [
+        "Horizontal and vertical splits, and a 2x2 grid",
+        "Each pane resizes its PTY correctly",
+        "Any pane can be maximized and restored with one key"
+      ],
+      "inspiration": ["mulmoterminal", "Wave Terminal"]
+    },
+    {
+      "id": "A5", "title": "Sessions that survive restarts", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "L", "milestone": "M2", "status": "todo", "passes": false,
+      "summary": "Agents keep running when the UI closes or updates, and the UI reattaches with scrollback.",
+      "depends_on": [],
+      "acceptance": [
+        "Closing and reopening the UI reattaches to every running session",
+        "Scrollback is restored on reattach",
+        "Works on Windows without tmux or WSL"
+      ],
+      "inspiration": ["Agent Deck", "mulmoterminal"],
+      "notes": "See architecture_notes: design the PTY host process in M1 even though this feature lands in M2."
+    },
+    {
+      "id": "A6", "title": "Resume conversations", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "todo", "passes": false,
+      "summary": "Reopen previous sessions using each agent's own resume command.",
+      "depends_on": [],
+      "acceptance": [
+        "Session metadata (agent, folder, worktree, agent session id) is stored on disk",
+        "Copilot CLI, Claude Code and Codex sessions can be resumed from the session list",
+        "Agents without resume support relaunch fresh in the same folder"
+      ],
+      "inspiration": ["Copilot CLI --resume", "claude --resume", "codex resume"]
+    },
+    {
+      "id": "A7", "title": "Workspaces per project", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "S", "milestone": "M2", "status": "todo", "passes": false,
+      "summary": "Group sessions by project and switch projects without losing the layout.",
+      "depends_on": ["A6"],
+      "acceptance": [
+        "Sessions are grouped under their repo or folder",
+        "Switching workspace restores that workspace's layout and open outputs"
+      ],
+      "inspiration": ["VS Code Agents window"]
+    },
+    {
+      "id": "A8", "title": "Agent launch presets", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "todo", "passes": false,
+      "summary": "Saved launch profiles: agent, flags, model, permission mode, shell, env vars and a starting prompt.",
+      "depends_on": [],
+      "acceptance": [
+        "Presets are stored in a JSON config file and editable in the app",
+        "A preset launches from the command palette in two keystrokes",
+        "Shell choice per preset (PowerShell, pwsh, Git Bash, WSL)"
+      ],
+      "inspiration": ["Emdash", "ccmanager"]
+    },
+    {
+      "id": "A9", "title": "Command palette and session hotkeys", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "todo", "passes": false,
+      "summary": "Ctrl+Shift+P for every action, Ctrl+1 to Ctrl+9 to switch sessions.",
+      "depends_on": [],
+      "acceptance": [
+        "Every button action is also a palette command",
+        "Session hotkeys work while the terminal has focus"
+      ],
+      "inspiration": ["VS Code"]
+    },
+    {
+      "id": "A10", "title": "Auto-named sessions", "group": "terminals", "pain_point": "P1",
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "todo", "passes": false,
+      "summary": "Name sessions from the first prompt or branch instead of 'Claude Code 3'.",
+      "depends_on": [],
+      "acceptance": [
+        "A session is named from its first submitted prompt (truncated) or its branch",
+        "The user can rename any session"
+      ]
+    },
+    {
+      "id": "A11", "title": "Broadcast a prompt", "group": "terminals", "pain_point": "P1",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Send the same text to several selected sessions.",
+      "depends_on": [],
+      "acceptance": ["Multi-select sessions and send one prompt to all of them"],
+      "inspiration": ["Orca"]
+    },
+    {
+      "id": "B1", "title": "Watch agents' hidden plan folders", "group": "specs", "pain_point": "P2",
+      "priority": "must", "effort": "M", "milestone": "M1", "status": "todo", "passes": false,
+      "summary": "Show plans that agents write outside the repo, linked to the right session.",
+      "depends_on": [],
+      "acceptance": [
+        "Copilot CLI's ~/.copilot/session-state/<id>/plan.md and files/ appear in the Outputs panel of the session that created them",
+        "Claude Code plans from ~/.claude/plans (or the configured plansDirectory) appear the same way",
+        "Updates to the plan refresh the preview live"
+      ],
+      "inspiration": ["md-copilot-viewer"],
+      "notes": "Match a Copilot session folder to our session by creation time after launch, or by the cwd recorded in events.jsonl."
+    },
+    {
+      "id": "B2", "title": "Clickable paths in terminal output", "group": "specs", "pain_point": "P2",
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "done", "passes": true,
+      "summary": "Ctrl+click a file path or URL printed by the agent to open it in the preview pane.",
+      "depends_on": [],
+      "acceptance": [
+        "Relative and absolute paths, including Windows paths and path:line forms, are detected",
+        "Markdown and HTML open as previews; code opens as a diff or a read-only view",
+        "URLs open in the default browser"
+      ],
+      "inspiration": ["VS Code terminal links"],
+      "notes": "Pulled in with G1, whose path criterion depends on it. Verified by `npm run test:app` (documents part) and test/links.test.js."
+    },
+    {
+      "id": "B3", "title": "Full-quality markdown preview", "group": "specs", "pain_point": "P2",
+      "priority": "must", "effort": "M", "milestone": "M1", "status": "done", "passes": true,
+      "summary": "Specs read as well as on GitHub.",
+      "depends_on": [],
+      "acceptance": [
+        "GitHub-flavored tables and task lists",
+        "Mermaid diagrams render",
+        "Code blocks are syntax highlighted",
+        "Heading outline for navigation",
+        "Relative image paths resolve"
+      ],
+      "notes": "Verified by `npm run test:app` (documents part). Images on the network are shown as links, not loaded."
+    },
+    {
+      "id": "B4", "title": "Pinned Plan tab per session", "group": "specs", "pain_point": "P2",
+      "priority": "should", "effort": "S", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "A permanent Plan tab per session that always shows the latest plan.",
+      "depends_on": ["B1"],
+      "acceptance": ["The first plan file detected for a session is pinned and stays visible after other files are opened"]
+    },
+    {
+      "id": "B5", "title": "Annotate a spec and send feedback", "group": "specs", "pain_point": "P2",
+      "priority": "must", "effort": "M", "milestone": "M2", "status": "todo", "passes": false,
+      "summary": "Comment on parts of a plan and send numbered feedback to the agent.",
+      "depends_on": ["B3"],
+      "acceptance": [
+        "Select text in the preview and attach a comment",
+        "Send writes the comments, each quoting its selected text, into the session's terminal as one message",
+        "Comments sent once are marked as sent"
+      ],
+      "inspiration": ["Plannotator"]
+    },
+    {
+      "id": "B6", "title": "Plan version history", "group": "specs", "pain_point": "P2",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "See how the plan changed between revisions.",
+      "depends_on": ["B1"],
+      "acceptance": ["Every saved revision of a plan is kept for the session and any two can be diffed"]
+    },
+    {
+      "id": "B7", "title": "Edit markdown in place", "group": "specs", "pain_point": "P2",
+      "priority": "must", "effort": "S", "milestone": "M2", "status": "todo", "passes": false,
+      "summary": "Edit a spec in a split editor and preview view.",
+      "depends_on": ["B3"],
+      "acceptance": [
+        "Monaco editor with a live preview beside it",
+        "Saving writes to disk; if the agent changed the file meanwhile, the user is warned before overwriting"
+      ]
+    },
+    {
+      "id": "B8", "title": "Task progress from checklists and feature maps", "group": "specs", "pain_point": "P2",
+      "priority": "later", "effort": "M", "milestone": "later", "status": "todo", "passes": false,
+      "summary": "A progress bar per session from markdown checklists or a JSON feature map.",
+      "depends_on": ["B1"],
+      "acceptance": [
+        "Markdown '- [ ]' / '- [x]' items are counted",
+        "JSON feature maps are read through a small configurable mapping (path to the item list, done field, done value), with this file's schema as the default"
+      ],
+      "notes": "Owner note: 'People have mostly moved to feature map in json format, not sure how we can standardize that here.' Proposal: there is no single standard, so support a mapping, and ship this file's format (features[] with status and passes) as the default."
+    },
+    {
+      "id": "B9", "title": "Quick look over the terminal", "group": "specs", "pain_point": "P2",
+      "priority": "should", "effort": "S", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "A hotkey shows the current plan as an overlay without moving panes.",
+      "depends_on": ["B3"],
+      "acceptance": ["Press and release a hotkey to show and dismiss the overlay; focus returns to the terminal"]
+    },
+    {
+      "id": "C1", "title": "Only this session's changes", "group": "focus", "pain_point": "P3",
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "in_progress", "passes": false,
+      "summary": "The change list shows only what this agent changed since its session started.",
+      "depends_on": [],
+      "acceptance": [
+        "Pre-existing uncommitted edits are excluded",
+        "Other sessions' changes are excluded",
+        "Works in worktree mode, shared-folder mode and non-git folders"
+      ],
+      "notes": "Tested in worktree, shared-folder and non-git modes. Missing: when two sessions share a folder and both are active at the moment of a write, it is listed for both, because the file system does not say who wrote it. E2 hooks can close this."
+    },
+    {
+      "id": "C2", "title": "Focus mode", "group": "focus", "pain_point": "P3",
+      "priority": "should", "effort": "S", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "One key hides everything except the active terminal and its outputs.",
+      "depends_on": [],
+      "acceptance": ["Toggle hides sidebar, tabs and status bar; toggling again restores the previous layout"]
+    },
+    {
+      "id": "C3", "title": "Noise filters", "group": "focus", "pain_point": "P3",
+      "priority": "should", "effort": "S", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Lockfiles, build output and generated files are hidden by default.",
+      "depends_on": ["C1"],
+      "acceptance": [
+        "Default ignore patterns plus user-editable patterns",
+        "A 'show N hidden' row so nothing is silently lost"
+      ]
+    },
+    {
+      "id": "C4", "title": "Mark files as reviewed", "group": "focus", "pain_point": "P3",
+      "priority": "later", "effort": "S", "milestone": "later", "status": "todo", "passes": false,
+      "summary": "Reviewed files drop from the list until changed again.",
+      "depends_on": ["C1"],
+      "acceptance": ["A reviewed file reappears only when its content hash changes"]
+    },
+    {
+      "id": "C5", "title": "Per-turn timeline and checkpoints", "group": "focus", "pain_point": "P3",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "See what changed at each step and roll back to any step.",
+      "depends_on": ["A2"],
+      "acceptance": [
+        "A checkpoint is committed to a hidden ref at each turn boundary",
+        "Any two checkpoints can be diffed",
+        "Rolling back restores the worktree to a checkpoint after confirmation"
+      ],
+      "notes": "Turn boundaries are more accurate with E2 hooks."
+    },
+    {
+      "id": "C6", "title": "Overlap warnings", "group": "focus", "pain_point": "P3",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Warn when two sessions edit the same file.",
+      "depends_on": ["C1"],
+      "acceptance": ["A warning badge appears on both sessions when their change lists share a path"]
+    },
+    {
+      "id": "D1", "title": "Accept or reject per file and hunk", "group": "review", "pain_point": "P3",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Revert a file or a single hunk from the diff view.",
+      "depends_on": ["C1"],
+      "acceptance": ["Reverting a hunk changes only that hunk on disk and the diff updates"]
+    },
+    {
+      "id": "D2", "title": "Merge and clean up a worktree", "group": "review", "pain_point": "P3",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Merge an agent's branch into the base branch, then remove its worktree and branch.",
+      "depends_on": [],
+      "acceptance": [
+        "Merge or squash into the base branch after confirmation",
+        "Worktree and branch are removed afterwards",
+        "Worktrees with no live session are listed for cleanup"
+      ]
+    },
+    {
+      "id": "D3", "title": "Create a pull request and watch CI", "group": "review", "pain_point": "P3",
+      "priority": "must", "effort": "M", "milestone": "M3", "status": "todo", "passes": false,
+      "summary": "Commit, push and open a PR from a session, then show check status.",
+      "depends_on": [],
+      "acceptance": [
+        "Commit and push the session branch (this includes the commit step of D2)",
+        "gh pr create with a generated title and description the user can edit",
+        "Check status from gh pr checks is shown in the sidebar"
+      ],
+      "inspiration": ["Emdash"]
+    },
+    {
+      "id": "D4", "title": "Comment on a diff and send to the agent", "group": "review", "pain_point": "P3",
+      "priority": "must", "effort": "M", "milestone": "M2", "status": "todo", "passes": false,
+      "summary": "Line comments on the agent's diff, sent back as numbered feedback.",
+      "depends_on": ["B5"],
+      "acceptance": [
+        "Add a comment to any line of a diff",
+        "Send uses the same message format and path as B5, including file and line"
+      ],
+      "inspiration": ["Plannotator"]
+    },
+    {
+      "id": "D5", "title": "Fan out and compare agents", "group": "review", "pain_point": "P3",
+      "priority": "later", "effort": "L", "milestone": "later", "status": "todo", "passes": false,
+      "summary": "One task to several agents in separate worktrees, compared side by side.",
+      "depends_on": ["A11"],
+      "acceptance": ["Launch N agents with one prompt and view their diffs side by side"],
+      "inspiration": ["Orca"]
+    },
+    {
+      "id": "E1", "title": "ACP rich mode (optional)", "group": "integration",
+      "priority": "should", "effort": "L", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Structured mode for agents that speak ACP: tool calls as cards, permission prompts as buttons.",
+      "depends_on": [],
+      "acceptance": [
+        "Copilot CLI runs via 'copilot --acp --stdio' with prompts, tool calls and permission requests rendered",
+        "The user can switch a session back to plain terminal mode"
+      ]
+    },
+    {
+      "id": "E2", "title": "One-click hook setup", "group": "integration",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Install hooks into Copilot CLI and Claude Code that report status and edits to the app.",
+      "depends_on": [],
+      "acceptance": [
+        "Hooks are installed and removed from the app, after showing the user what will change",
+        "Hook events reach the app over a local socket and drive A2 and C5"
+      ]
+    },
+    {
+      "id": "E3", "title": "CLI that agents can use", "group": "integration",
+      "priority": "later", "effort": "M", "milestone": "later", "status": "todo", "passes": false,
+      "summary": "A command agents run to open files, notify or spawn sessions in the app.",
+      "depends_on": [],
+      "acceptance": ["'agentterm open <file>' opens the file in the calling session's Outputs panel"],
+      "inspiration": ["cmux CLI", "Wave wsh"]
+    },
+    {
+      "id": "E4", "title": "Usage and cost meter", "group": "integration",
+      "priority": "must", "effort": "M", "milestone": "M2", "status": "todo", "passes": false,
+      "summary": "Tokens, context fill and premium-request usage per session.",
+      "depends_on": [],
+      "acceptance": [
+        "Usage is shown per session for Copilot CLI and Claude Code",
+        "Each figure shows where it came from; agents without usage data show 'not available'"
+      ],
+      "notes": "Read from each agent's local transcripts (Copilot events.jsonl, Claude JSONL). Formats are undocumented and may change, so keep parsers in the adapter modules."
+    },
+    {
+      "id": "F1", "title": "Start from an issue or ticket", "group": "workflow",
+      "priority": "later", "effort": "M", "milestone": "later", "status": "todo", "passes": false,
+      "summary": "Launch an agent from a GitHub issue or Jira ticket with prompt and branch prefilled.",
+      "depends_on": ["A8"],
+      "acceptance": ["Pick an issue, then a preset; the prompt and branch name come from the issue"],
+      "inspiration": ["Emdash"]
+    },
+    {
+      "id": "F2", "title": "Kanban board of tasks", "group": "workflow",
+      "priority": "later", "effort": "L", "milestone": "later", "status": "todo", "passes": false,
+      "summary": "Sessions as cards moving through phases.",
+      "depends_on": ["B8"],
+      "acceptance": ["Sessions appear on a board by phase and can be dragged between phases"],
+      "inspiration": ["Nimbalyst", "Vibe Kanban"]
+    },
+    {
+      "id": "F3", "title": "Prompt library and file drop", "group": "workflow",
+      "priority": "should", "effort": "S", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Saved prompts, and drag a file onto the terminal to insert its path.",
+      "depends_on": [],
+      "acceptance": [
+        "Saved prompts insert into the active terminal from the palette",
+        "Dropping a file inserts its quoted path"
+      ]
+    },
+    {
+      "id": "F4", "title": "Built-in browser preview", "group": "workflow",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Detect dev-server URLs per session and preview them beside the agent.",
+      "depends_on": [],
+      "acceptance": ["A localhost URL printed in a session can be opened in an in-app browser pane"],
+      "inspiration": ["cmux", "Poracode"]
+    },
+    {
+      "id": "F5", "title": "Search across sessions", "group": "workflow",
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Find text across all sessions' scrollback and history.",
+      "depends_on": ["A5"],
+      "acceptance": ["A search returns matching lines with their session and time, and clicking jumps there"]
+    },
+    {
+      "id": "G1", "title": "Windows-first shell support", "group": "platform",
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "in_progress", "passes": false,
+      "summary": "PowerShell, pwsh, Git Bash and WSL shells per session, with correct paths.",
+      "depends_on": [],
+      "acceptance": [
+        "Each shell type launches agents correctly",
+        "Windows and WSL paths are converted where needed (worktrees, clickable paths)",
+        "Copy and paste behave like Windows Terminal"
+      ],
+      "notes": "Windows PowerShell, Git Bash and WSL are tested, including worktrees and paths. Missing: pwsh is supported but was not installed on the test machine. Isolated WSL worktrees need the repo on the same drive as the app's data folder. Repos stored inside WSL can only be opened without isolation, and their changes are polled every 3 seconds, so follow mode does not open files there. Correction to the catalog: Emdash and Orca now also ship Windows builds, so this is a requirement, not a differentiator."
+    },
+    {
+      "id": "G2", "title": "Run agents over SSH or in WSL", "group": "platform",
+      "priority": "must", "effort": "L", "milestone": "M3", "status": "todo", "passes": false,
+      "summary": "Same UI with agents running on a remote machine or inside WSL.",
+      "depends_on": ["A5"],
+      "acceptance": [
+        "A session can target WSL or an SSH host from its preset",
+        "Change tracking and previews work for remote sessions"
+      ],
+      "inspiration": ["Emdash"]
+    },
+    {
+      "id": "G3", "title": "Phone approvals", "group": "platform",
+      "priority": "should", "effort": "L", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Approve prompts or answer questions from a phone.",
+      "depends_on": ["A2"],
+      "acceptance": ["A paired phone shows Needs you sessions and can send a reply to them"],
+      "inspiration": ["Happier"]
+    },
+    {
+      "id": "G4", "title": "VS Code themes and keybindings", "group": "platform",
+      "priority": "should", "effort": "S", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "Import a VS Code color theme and keybindings.",
+      "depends_on": [],
+      "acceptance": ["An imported theme applies to the UI, terminals and Monaco"]
+    },
+    {
+      "id": "G5", "title": "Open in VS Code escape hatch", "group": "platform",
+      "priority": "should", "effort": "S", "milestone": "M4", "status": "todo", "passes": false,
+      "summary": "One click opens the worktree or a file in VS Code.",
+      "depends_on": [],
+      "acceptance": ["'code --goto file:line' opens the right file in the session's worktree"]
+    },
+    {
+      "id": "G6", "title": "Auto-update and installer", "group": "platform",
+      "priority": "must", "effort": "M", "milestone": "M3", "status": "todo", "passes": false,
+      "summary": "A Windows installer and in-app updates.",
+      "depends_on": [],
+      "acceptance": [
+        "An installer builds from CI",
+        "The app checks for and applies updates"
+      ],
+      "notes": "Code signing needs a certificate; without one, Windows SmartScreen warns on install."
+    }
+  ]
+}

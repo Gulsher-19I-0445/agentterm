@@ -1,0 +1,194 @@
+// Change tracking: what differs in a folder now from when the session started.
+// A tracker has changes() -> [{ path, status }], original(rel) -> version, and dispose().
+
+const fs = require('fs');
+const fsp = fs.promises;
+const os = require('os');
+const path = require('path');
+const { git } = require('./git');
+
+const MAX_FILE = 2 * 1024 * 1024; // files larger than this are not diffed
+const MAX_SNAPSHOT_FILES = 5000;
+const IGNORE_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'out', '.venv', 'venv', '__pycache__', 'target', '.cache', '.turbo']);
+
+const toPosix = p => p.split(path.sep).join('/');
+const isIgnored = rel => rel.split('/').some(segment => IGNORE_DIRS.has(segment));
+const byPath = (a, b) => a.path.localeCompare(b.path);
+
+async function readVersion(abs) {
+  try {
+    const stat = await fsp.stat(abs);
+    if (!stat.isFile()) return { exists: false };
+    const version = { exists: true, mtime: stat.mtimeMs, size: stat.size };
+    if (stat.size > MAX_FILE) return { ...version, tooLarge: true };
+    return { ...version, content: await fsp.readFile(abs) };
+  } catch {
+    return { exists: false };
+  }
+}
+
+// ---------- git repos ----------
+// Each check writes the working tree as a git tree and compares it with the tree written at the start.
+// The index and new objects live in a temp folder, so the user's index, stash and object store are untouched.
+// Files git cannot or should not store there (locked, or too large to diff) are compared by size and time.
+
+const fingerprint = async abs => {
+  const stat = await fsp.stat(abs).catch(() => null);
+  return stat?.isFile() ? { size: stat.size, key: `${stat.size}:${stat.mtimeMs}` } : null;
+};
+
+async function trackGit(root) {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'agentterm-'));
+  let checking = Promise.resolve();
+  const dispose = async () => {
+    await checking.catch(() => {}); // git must not be writing here while the folder is deleted
+    await fsp.rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  };
+  try {
+    const { changes, original } = await openGitTracker(root, dir);
+    return { changes: () => (checking = changes()), original, dispose };
+  } catch (err) {
+    await dispose();
+    throw err;
+  }
+}
+
+async function openGitTracker(root, dir) {
+  const [objects, index] = (await git(root, ['rev-parse', '--git-path', 'objects', '--git-path', 'index']))
+    .trim().split(/\r?\n/).map(p => path.resolve(root, p));
+  const env = {
+    GIT_INDEX_FILE: path.join(dir, 'index'),
+    GIT_OBJECT_DIRECTORY: path.join(dir, 'objects'),
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: objects,
+    GIT_OPTIONAL_LOCKS: '0',
+  };
+  await fsp.mkdir(env.GIT_OBJECT_DIRECTORY);
+  if (fs.existsSync(index)) await fsp.copyFile(index, env.GIT_INDEX_FILE); // reuses its file hashes
+
+  const everything = ['.', ...[...IGNORE_DIRS].filter(name => name !== '.git').map(name => `:(exclude,glob)**/${name}/**`)];
+
+  // Files whose current content is not in the temporary index.
+  async function unindexed() {
+    const out = await git(root, ['ls-files', '--others', '--modified', '--exclude-standard', '-z', '--', ...everything], { env });
+    const files = new Map();
+    for (const rel of new Set(out.split('\0').filter(Boolean))) {
+      const print = await fingerprint(path.join(root, rel));
+      if (print) files.set(rel, print);
+    }
+    return files;
+  }
+
+  async function writeTree() {
+    const large = [...await unindexed()].filter(([, { size }]) => size > MAX_FILE).map(([rel]) => `:(exclude,literal)${rel}`);
+    const config = ['-c', 'core.safecrlf=false', '-c', `lfs.storage=${path.join(dir, 'lfs')}`];
+    try {
+      await git(root, [...config, 'add', '-A', '--ignore-errors', '--pathspec-from-file=-', '--pathspec-file-nul'],
+        { env, input: [...everything, ...large].join('\0') });
+    } catch (err) {
+      const fatal = /^fatal: (.*)$/m.exec(err.stderr);
+      if (fatal) throw new Error(`Git cannot read the files in this repo: ${fatal[1]}`);
+    }
+    return { tree: (await git(root, ['write-tree'], { env })).trim(), loose: await unindexed() };
+  }
+
+  const base = await writeTree();
+  const inBase = rel => git(root, ['cat-file', '-e', `${base.tree}:${rel}`], { env }).then(() => true, () => false);
+
+  return {
+    async changes() {
+      const now = await writeTree();
+      const out = await git(root, ['diff-tree', '-r', '--no-renames', '--name-status', '-z', base.tree, now.tree], { env });
+      const parts = out.split('\0');
+      const changes = new Map();
+      for (let i = 0; i + 1 < parts.length; i += 2) changes.set(parts[i + 1], parts[i] === 'T' ? 'M' : parts[i]);
+      for (const rel of now.loose.keys()) if (!base.loose.has(rel)) changes.set(rel, await inBase(rel) ? 'M' : 'A');
+      for (const [rel, before] of base.loose) {
+        const print = await fingerprint(path.join(root, rel));
+        if (print?.key === before.key) changes.delete(rel);
+        else changes.set(rel, print ? 'M' : 'D');
+      }
+      return [...changes].filter(([rel]) => !isIgnored(rel)).map(([rel, status]) => ({ path: rel, status })).sort(byPath);
+    },
+    async original(rel) {
+      if (base.loose.has(rel)) return { exists: true, tooLarge: true };
+      let size;
+      try { size = Number(await git(root, ['cat-file', '-s', `${base.tree}:${rel}`], { env })); } catch { return { exists: false }; }
+      if (size > MAX_FILE) return { exists: true, tooLarge: true };
+      return { exists: true, content: await git(root, ['cat-file', 'blob', `${base.tree}:${rel}`], { env, encoding: 'buffer' }) };
+    },
+  };
+}
+
+// ---------- other folders ----------
+
+async function walk(root, limit, onFile) {
+  let count = 0;
+  async function visit(dir) {
+    let entries;
+    try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (count >= limit) return;
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!IGNORE_DIRS.has(entry.name)) await visit(abs);
+      } else if (entry.isFile()) {
+        count++;
+        await onFile(toPosix(path.relative(root, abs)), abs);
+      }
+    }
+  }
+  await visit(root);
+  return count >= limit;
+}
+
+async function trackSnapshot(root, { limit = MAX_SNAPSHOT_FILES } = {}) {
+  const startedAt = Date.now();
+  const baseline = new Map();
+  const truncated = await walk(root, limit, async (rel, abs) => baseline.set(rel, await readVersion(abs)));
+
+  async function statusOf(rel, abs) {
+    const before = baseline.get(rel);
+    const stat = await fsp.stat(abs).catch(() => null);
+    if (!stat) return null;
+    if (!before?.exists) return truncated && stat.birthtimeMs < startedAt ? null : 'A'; // past the limit, not new
+    if (stat.mtimeMs === before.mtime && stat.size === before.size) return null;
+    const now = await readVersion(abs);
+    return before.content && now.content && before.content.equals(now.content) ? null : 'M';
+  }
+
+  return {
+    truncated,
+    async changes() {
+      const changes = [];
+      await walk(root, limit, async (rel, abs) => {
+        const status = await statusOf(rel, abs);
+        if (status) changes.push({ path: rel, status });
+      });
+      for (const [rel, before] of baseline) {
+        if (before.exists && !fs.existsSync(path.join(root, rel))) changes.push({ path: rel, status: 'D' });
+      }
+      return changes.sort(byPath);
+    },
+    original: async rel => baseline.get(rel) || { exists: false },
+    dispose: async () => baseline.clear(),
+  };
+}
+
+// ---------- sessions sharing a folder ----------
+// The file system does not say who wrote a file, so a write is credited to whichever session was active.
+// A file is only called someone else's when this session was quiet and another was not. Once a session has
+// written a file it keeps it.
+
+class Ownership {
+  #mine = new Set();
+  #others = new Set();
+
+  written(rel, { active, othersActive }) {
+    if (active) { this.#mine.add(rel); this.#others.delete(rel); }
+    else if (othersActive && !this.#mine.has(rel)) this.#others.add(rel);
+  }
+
+  isOthers(rel) { return this.#others.has(rel); }
+}
+
+module.exports = { trackGit, trackSnapshot, Ownership, readVersion, isIgnored, toPosix };

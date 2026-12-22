@@ -1,0 +1,11 @@
+## Decisions
+
+Record choices that would otherwise be questioned again.
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-22 | Git changes are found by comparing two trees written with a temporary index and object store | `git stash create` missed files staged later, failed during merge conflicts, and wrote to the user's repo |
+| 2026-12-22 | In a shared folder, a write made while only another session was active is grouped under "Likely from other sessions" instead of hidden | The file system does not say who wrote a file, and hiding a session's own change is worse than showing someone else's |
+| 2026-12-22 | "Needs you" prompts are matched on the rendered screen (`@xterm/headless`), not the raw stream | Agent UIs move the cursor and redraw, so the raw stream does not contain the prompt as readable text |
+| 2026-12-22 | Mermaid diagrams are shown as `<img>` | An SVG in an image cannot run scripts or load anything |
+| 2026-12-22 | Closing the window ends its sessions, and sessions left by a crashed UI are ended at the next start | Nothing can show them until A5 adds reattaching |

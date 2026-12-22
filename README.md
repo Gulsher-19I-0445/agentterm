@@ -1,0 +1,136 @@
+# AgentTerm
+
+A terminal-first desktop workspace for running any CLI coding agent, with plans, specs, diffs and artifacts visible without leaving the app.
+
+> **Status: early build.** Three M1 features are done and three are in progress. See [Current state](#current-state).
+
+## Why
+
+AgentTerm is built around three problems with running several coding agents at once:
+
+1. **Too many terminal windows**, and no way to tell which agent is waiting on you.
+2. **Specs you can't read where they're written.** Copilot CLI produces a markdown plan, and you have to leave the terminal to read it in VS Code.
+3. **Noise.** VS Code's Copilot UI shows files you aren't working on, and running several agents there is painful.
+
+## Current state
+
+| Area | State | Still missing |
+|---|---|---|
+| Session sidebar (A1) | Done | |
+| Clickable paths (B2) | Done | |
+| Markdown preview (B3) | Done | |
+| "Needs you" detection (A2) | Works from notifications, progress and prompts on screen | Hook events (needs E2), a check against the real Copilot CLI |
+| Per-session changes (C1) | Works in worktree, shared-folder and non-git modes | Telling apart two sessions that write to one shared folder at the same moment |
+| Windows shells (G1) | Windows PowerShell, Git Bash and WSL | A check with pwsh installed |
+
+## Getting started
+
+**Platform:** Windows first.
+
+You need Node.js and Git. In the `poc` folder:
+
+```
+npm install
+npm start
+```
+
+You also need at least one CLI coding agent installed. The planned adapters cover Copilot CLI, Claude Code, Codex, Gemini and OpenCode.
+
+## Roadmap
+
+There are 46 features: 21 musts, 19 shoulds and 6 parked.
+
+### M1: Daily driver
+
+Replace separate terminal windows with one app, and read Copilot plans without opening VS Code.
+
+- **Sessions:** live status sidebar (A1), "Needs you" detection (A2), resume conversations (A6), auto-naming (A10)
+- **Workspace:** split panes and grid (A4), launch presets (A8), command palette and hotkeys (A9)
+- **Specs:** plans from agents' hidden folders (B1), clickable paths (B2), full-quality markdown preview (B3)
+- **Changes:** only this session's changes (C1)
+- **Platform:** Windows-first shell support (G1)
+
+### M2: Spec loop and persistence
+
+Edit and annotate plans and diffs, send feedback to the agent, and keep sessions alive across restarts.
+
+- Sessions that survive restarts (A5)
+- Workspaces per project (A7)
+- Annotate a spec and send feedback (B5)
+- Edit markdown in place (B7)
+- Comment on a diff and send to the agent (D4)
+- Usage and cost meter (E4)
+
+### M3: Ship and distribute
+
+Turn agent work into pull requests, run agents remotely, and install the app on other machines.
+
+- Create a pull request and watch CI (D3)
+- Run agents over SSH or in WSL (G2)
+- Auto-update and installer (G6)
+
+### M4: Should-haves
+
+Listed in planned order:
+
+1. Attention inbox (A3)
+2. Noise filters (C3)
+3. Focus mode (C2)
+4. Pinned Plan tab (B4)
+5. One-click hook setup (E2)
+6. Merge and clean up a worktree (D2)
+7. Accept or reject per file and hunk (D1)
+8. Per-turn timeline and checkpoints (C5)
+9. Plan version history (B6)
+10. Quick look over the terminal (B9)
+11. Broadcast a prompt (A11)
+12. Overlap warnings (C6)
+13. ACP rich mode (E1)
+14. Prompt library and file drop (F3)
+15. Built-in browser preview (F4)
+16. Search across sessions (F5)
+17. Phone approvals (G3)
+18. VS Code themes and keybindings (G4)
+19. Open in VS Code (G5)
+
+### Parked until after launch
+
+Task progress from checklists (B8), mark files as reviewed (C4), fan out and compare agents (D5), CLI that agents can use (E3), start from an issue (F1), Kanban board (F2).
+
+## Architecture
+
+- **Separate PTY host process.** PTYs run outside the UI and talk to it over a local socket. Surviving restarts (A5) and SSH/WSL sessions (G2) both depend on this. The host is in place. Until A5, closing the window still ends its sessions.
+- **One adapter per agent.** Each adapter knows its CLI's resume command, plan folder, transcript format, hook setup and usage data. Agent-specific code stays there.
+- **One feedback path.** Comments on specs (B5) and diffs (D4) share a comment model and a single "send to agent" route.
+- **Plain terminal first.** PTY mode is always the default and the fallback. ACP (E1) and hooks (E2) only add precision.
+
+**Built with:** Electron, node-pty (ConPTY), xterm.js, Monaco, marked, DOMPurify and Mermaid.
+
+The app is in `poc/`. See [its README](poc/README.md) for the layout.
+
+## Working with the feature map
+
+[`feature_map.json`](feature_map.json) is the source of truth for scope, priorities, dependencies and acceptance criteria. If this README disagrees with it, the feature map wins.
+
+When picking up work, whether you are a person or an agent:
+
+1. Choose a feature from the earliest unfinished milestone whose `depends_on` features are ready.
+2. Set its `status` to `in_progress`.
+3. Build against its `acceptance` list.
+4. Set `passes` to `true` only after verifying every criterion, then set `status` to `done`.
+5. Update the `updated` date, and this README if the current state or roadmap changed.
+
+| Field | Values |
+|---|---|
+| `priority` | `must`, `should`, `later` |
+| `effort` | `S` (days), `M` (1-2 weeks), `L` (3+ weeks) |
+| `status` | `todo`, `partial`, `in_progress`, `done` |
+
+## Known risks
+
+- **Undocumented formats.** Usage data comes from the agents' local transcripts, which may change without notice.
+- **Code signing.** Without a certificate, Windows SmartScreen warns on install.
+
+## License
+
+TODO
