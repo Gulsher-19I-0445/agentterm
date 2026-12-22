@@ -29,7 +29,7 @@ Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pa
 - Worktrees are never cleaned up automatically. Remove them with `git worktree remove`. One made for a WSL session is locked, so run `git worktree unlock` first.
 - Closing the window ends its sessions (until A5).
 - Outside git, only the first 5000 files are tracked.
-- Copilot CLI, and any agent inside WSL, records no process id that Windows can trace. Its plans go to the session in the same folder that started before it. An agent run in another terminal in that folder can be mistaken for ours.
+- Copilot CLI, and any agent inside WSL, is not matched by process id yet. Its plans go to the session in the same folder that started before it. An agent run in another terminal in that folder can be mistaken for ours.
 - HTML previews run the page's scripts in a sandboxed frame, which can still reach the network.
 - A folder inside WSL opens only with isolation off. Its changes are checked every 3 seconds, and follow mode does not open them.
 

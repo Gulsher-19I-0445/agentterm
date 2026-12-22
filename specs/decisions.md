@@ -9,6 +9,6 @@ Record choices that would otherwise be questioned again.
 | 2026-12-22 | "Needs you" prompts are matched on the rendered screen (`@xterm/headless`), not the raw stream | Agent UIs move the cursor and redraw, so the raw stream does not contain the prompt as readable text |
 | 2026-12-22 | Mermaid diagrams are shown as `<img>` | An SVG in an image cannot run scripts or load anything |
 | 2026-12-22 | Closing the window ends its sessions, and sessions left by a crashed UI are ended at the next start | Nothing can show them until A5 adds reattaching |
-| 2026-12-22 | A Claude Code plan is linked to a session by tracing its process to our terminal. Copilot CLI is linked by folder and launch time | Tracing is exact, even with another Claude open in the same folder. Copilot CLI's files hold no process id |
+| 2026-12-22 | A Claude Code plan is linked to a session by tracing its process to our terminal. Copilot CLI is linked by folder and launch time | Tracing is exact, even with another Claude open in the same folder. Copilot CLI was built against 0.0.400, whose files hold no process id. 1.0.129 adds `inuse.<pid>.lock`, so it could be traced too |
 | 2026-12-22 | Plan locations are read from Claude Code's transcript, not worked out from `plansDirectory` | The transcript holds the full path, so settings files and their precedence do not matter |
 | 2026-12-22 | Agents' folders are checked every second instead of watched | Folders inside WSL cannot be watched from Windows, and one way is simpler than two |
