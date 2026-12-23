@@ -128,7 +128,7 @@ function showSession(info, restored) {
 
   const ses = {
     info, term, fit, pane,
-    changes: [], othersChanges: [], plans: [], comments: [], usage: new Map(), showOthers: false, openTabs: [], activeTab: null, status: restored?.status ?? 'idle',
+    changes: [], othersChanges: [], plans: [], comments: [], usage: new Map(), pullRequest: null, showOthers: false, openTabs: [], activeTab: null, status: restored?.status ?? 'idle',
   };
   if (restored?.screen) {
     ses.isRestoring = true; // the screen only fits the size it was drawn for
@@ -260,7 +260,7 @@ function sessionRow(id) {
     ${sessionDot(s)}
     <div class="info"><span class="label">${esc(s.info.name)} <span class="state ${s.status}">${SESSION_STATUS[s.status].label}</span></span>
       <span class="sub"><span>${where}</span> · ${n} change${n === 1 ? '' : 's'}</span></div>
-    <div class="row-actions"><button class="icon-btn small" data-close="${id}" title="Close session">${icon('close')}</button></div></div>`;
+    <div class="row-actions"><button class="icon-btn small" data-close="${id}" title="Close session">${icon('close')}</button></div></div>${pullRequest.row(s)}`;
 }
 
 function changeRow(c, view, selectedRel) {
@@ -586,6 +586,13 @@ api.on('session:status', ({ id, status }) => {
 
 api.on('session:reattached', ({ info, ...restored }) => { if (!state.sessions.has(info.id)) showSession(info, restored); });
 
+api.on('session:pullRequest', ({ id, pullRequest: found }) => {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  s.pullRequest = found;
+  renderSessionList();
+});
+
 api.on('session:previous', previous => { state.previous = previous; renderSessionList(); });
 
 api.on('session:usage', ({ id, agent, usage }) => {
@@ -833,7 +840,7 @@ function toggleOutputs() {
 
 function wire() {
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-close],[data-close-out],[data-id],[data-rel],[data-start],[data-folder],[data-act],[data-heading],[data-reveal],[data-agent]');
+    const t = e.target.closest('[data-close],[data-close-out],[data-id],[data-rel],[data-start],[data-folder],[data-act],[data-url],[data-heading],[data-reveal],[data-agent]');
     if (!t) return;
     if (t.dataset.close) { e.stopPropagation(); return closeSession(t.dataset.close); }
     if (t.dataset.closeOut) { e.stopPropagation(); return closeOutput(t.dataset.closeOut); }
@@ -843,6 +850,7 @@ function wire() {
     if (t.dataset.reveal) return api.reveal(t.dataset.reveal);
     if (t.dataset.heading) return scrollToHeading(t.dataset.heading);
     if (t.dataset.act) return runCommand(t.dataset.act);
+    if (t.dataset.url) return api.openExternal(t.dataset.url);
     if (t.dataset.id) return activate(t.dataset.id);
     if (t.dataset.rel) {
       if (t.closest('#outTabs')) { active().activeTab = t.dataset.rel; renderChanges(); return renderOutputs(); }
@@ -878,6 +886,7 @@ function wire() {
 
   quickPick.wire();
   hooksDialog.wire();
+  pullRequest.wire();
   comments.wire();
   markdownEditor.wire();
   window.addEventListener('keydown', runShortcut, true);

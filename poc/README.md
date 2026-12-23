@@ -17,6 +17,7 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 - `lib/changes.js`: what changed since the session started.
 - `lib/shells.js`, `lib/paths.js`, `lib/links.js`: shells, path conversion and clickable paths.
 - `lib/plans.js`: finds the conversations and plans agents keep in their own folders and links each to its session.
+- `lib/pull-request.js`: commits, pushes and opens a session's pull request, and follows its checks.
 - `lib/session-store.js`: remembers sessions in `sessions.json`, so they can be resumed.
 - `lib/prompt-line.js`: the prompt a user submits, read from their key presses. It names the session.
 - `lib/presets.js`: launch presets, in `presets.json` in the app's data folder. The file can be edited by hand.
@@ -37,6 +38,7 @@ Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pa
 - If the PTY host takes more than 3 seconds to answer when the app starts, agents that ran on are not shown until you start a session.
 - A resumed session lists only what changed since it was resumed.
 - Copilot CLI and Codex CLI conversations are matched by folder and time, so with two in one folder the wrong one can be resumed.
+- Pull requests need the GitHub CLI and a remote named `origin`. A session has one pull request. Later commits are pushed by the user or the agent.
 - Hooks work for agents in Windows shells, not inside WSL.
 - UTF-16 text files show as "Binary file changed" instead of a diff. Windows PowerShell 5.1 writes UTF-16 when output is redirected with `>`.
 - Outside git, only the first 5000 files are tracked.

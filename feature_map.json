@@ -371,7 +371,7 @@
     },
     {
       "id": "D3", "title": "Create a pull request and watch CI", "group": "review", "pain_point": "P3",
-      "priority": "must", "effort": "M", "milestone": "M3", "status": "todo", "passes": false,
+      "priority": "must", "effort": "M", "milestone": "M3", "status": "done", "passes": true,
       "summary": "Commit, push and open a PR from a session, then show check status.",
       "depends_on": [],
       "acceptance": [
@@ -379,7 +379,8 @@
         "gh pr create with a generated title and description the user can edit",
         "Check status from gh pr checks is shown in the sidebar"
       ],
-      "inspiration": ["Emdash"]
+      "inspiration": ["Emdash"],
+      "notes": "Uses the GitHub CLI. Checked with a stand-in gh and a real git remote. The real gh 2.108.0 accepted the same arguments in a dry run, and its check output was read from a public repo. No real pull request was created."
     },
     {
       "id": "D4", "title": "Comment on a diff and send to the agent", "group": "review", "pain_point": "P3",

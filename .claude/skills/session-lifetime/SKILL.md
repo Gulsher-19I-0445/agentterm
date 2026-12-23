@@ -1,6 +1,6 @@
 ---
 name: session-lifetime
-description: Check that no agent keeps running where the user cannot see or stop it, in every order that starting, closing, crashing and reconnecting can happen. Use when changing poc/lib/sessions.js, poc/host/, or startup and quit in poc/main.js, and when building A5 (sessions that survive restarts) or G2.
+description: Check that no agent keeps running where the user cannot see or stop it, in every order that starting, closing, crashing and reconnecting can happen. Use when changing poc/lib/sessions.js, poc/host/, or startup and quit in poc/main.js, and when building G2.
 ---
 
 # Session lifetime

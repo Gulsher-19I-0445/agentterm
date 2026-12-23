@@ -14,6 +14,7 @@ const { findLinks, resolveFile } = require('./links');
 const { isInside, oneWslName } = require('./paths');
 const { Plans } = require('./plans');
 const { PromptLine, nameFromPrompt } = require('./prompt-line');
+const { PullRequest } = require('./pull-request');
 const { SessionStore } = require('./session-store');
 const { launchSpec } = require('./shells');
 const { StatusTracker } = require('./status');
@@ -64,6 +65,7 @@ class Session {
   #trackerDir;
   #ownership;
   #ownershipSaved = '';
+  #pullRequest;
   #isRunning = true;
   #isStopped = false; // the app has let go of this session
   #watcher = null;
@@ -90,6 +92,12 @@ class Session {
     this.#host = host;
     this.#send = send;
     this.#peers = peers;
+    this.#pullRequest = new PullRequest({
+      info,
+      changes: async () => (await tracker.changes()).map(c => c.path).filter(rel => !this.#ownership.isOthers(rel)),
+      remember: () => remember(info),
+      publish: pullRequest => send('session:pullRequest', { id: info.id, pullRequest }),
+    });
     this.#status = new StatusTracker({
       ...SIZE,
       isWaiting: lines => isWaiting(findAgent(info.agent.id, info.command), lines),
@@ -121,9 +129,12 @@ class Session {
     if (shown.cols) this.#status.restore(shown);
     const { cols, rows, screen } = shown;
     this.#send('session:reattached', { info: this.info, status: this.#status.status, cols, rows, screen });
+    this.#pullRequest.show();
     this.#published = ''; // what was sent before had no window to arrive in
     this.scheduleRefresh();
   }
+
+  get pullRequest() { return this.#pullRequest; }
 
   get isRunning() { return this.#isRunning; }
 
@@ -216,6 +227,7 @@ class Session {
     clearTimeout(this.#refreshTimer);
     clearInterval(this.#pollTimer);
     this.#watcher?.close();
+    this.#pullRequest.stop();
     this.#status.dispose();
   }
 
@@ -455,10 +467,10 @@ class Sessions {
     const real = oneWslName(fs.realpathSync.native(folder)); // short names and links would not match git's paths
     const info = {
       id: crypto.randomUUID(), agent: { id: agent, name, icon }, command, shell,
-      folder, root: real, cwd: real, name: '', named: false, mode: 'snapshot', branch: null, worktree: null, truncated: false,
+      folder, root: real, cwd: real, name: '', named: false, mode: 'snapshot', branch: null, worktree: null, baseBranch: null, truncated: false,
       conversation: null, startedAt: Date.now(),
     };
-    if (record) for (const kept of ['name', 'named', 'folder', 'worktree', 'conversation']) info[kept] = record[kept];
+    if (record) for (const kept of ['name', 'named', 'folder', 'worktree', 'baseBranch', 'pullRequest', 'conversation']) info[kept] = record[kept];
 
     // Without isolation, a repo git will not open can still be tracked as a plain folder.
     const repo = await repoRoot(real).catch(err => { if (isolate) throw err; return null; });
@@ -475,6 +487,7 @@ class Sessions {
           await addWorktree(repo, dir, branch, { forWsl: shell.kind === 'wsl' });
           undo.push(() => discardWorktree(repo, dir, branch));
           info.worktree = info.root = dir;
+          info.baseBranch = await currentBranch(repo);
           info.cwd = path.join(dir, path.relative(repo, real));
           fs.mkdirSync(info.cwd, { recursive: true }); // the folder may not be committed yet
         }

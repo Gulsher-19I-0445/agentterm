@@ -43,6 +43,7 @@ Each file has an H1 and one paragraph, then four H2s in this order: `Sub-feature
 - [Command palette](command-palette.md): run any action from the keyboard (A9).
 - [Launch presets](launch-presets.md): save a way of starting an agent and launch it in two keystrokes (A8).
 - [Changes](changes.md): what this session changed, and what others did (C1).
+- [Pull request](pull-request.md): commit, push and open a pull request, and watch its checks (D3).
 - [Clickable paths](clickable-paths.md): open files and URLs from the terminal (B2).
 - [Markdown preview](markdown-preview.md): read rendered documents (B3).
 - [Agent plans](agent-plans.md): plans that agents write in their own folders (B1).

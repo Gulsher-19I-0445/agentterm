@@ -2,7 +2,7 @@
 
 A terminal-first desktop workspace for running any CLI coding agent, with plans, specs, diffs and artifacts visible without leaving the app.
 
-> **Status: early build.** Eleven M1 features are done and one is in progress. See [Current state](#current-state).
+> **Status: early build.** Eleven of the 12 M1 features and all of M2 are done, and M3 has begun. See [Current state](#current-state).
 
 ## Why
 
@@ -34,6 +34,7 @@ AgentTerm is built around three problems with running several coding agents at o
 | Usage meter (E4, M2) | Done for Claude Code and Copilot CLI | |
 | Edit markdown in place (B7, M2) | Done | |
 | Comments on specs and diffs (B5, D4, M2) | Done | |
+| Pull requests and their checks (D3, M3) | Done for GitHub, through its `gh` CLI | |
 
 ## Getting started
 
@@ -45,6 +46,8 @@ You need Node.js and Git. In the `poc` folder:
 npm install
 npm start
 ```
+
+To create pull requests, install the [GitHub CLI](https://cli.github.com) and run `gh auth login`.
 
 You also need at least one CLI coding agent installed. The planned adapters cover Copilot CLI, Claude Code, Codex, Gemini and OpenCode.
 

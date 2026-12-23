@@ -24,3 +24,6 @@ Record choices that would otherwise be questioned again.
 | 2026-12-24 | Closing the window leaves agents running, without a question. Ending them is a command of its own | A5 asks for sessions that survive. The owner should confirm that no question is wanted |
 | 2026-12-24 | The PTY host keeps a parsed copy of each terminal and sends its screen, not the raw output | Raw output repeats the program's questions to the terminal, and the answers would arrive as typing |
 | 2026-12-24 | A program the PTY host runs is always listed, even if its folder can no longer be tracked | An agent nobody can see or stop is worse than one without a change list |
+| 2026-12-24 | Pull requests go through `gh`, and the title and description are made from the session's name, commits and files | `gh` already holds the user's login. No agent is asked to write the text, so it costs nothing and cannot fail |
+| 2026-12-24 | A pull request commits only the files its dialog listed, and in a shared folder only the session's own | The user agreed to those. An agent may still be writing others |
+| 2026-12-24 | A hook's report beats the guess of who wrote a file, for 5 seconds after the write | A quiet agent does not look active, so a busy neighbour was credited with its file for good |

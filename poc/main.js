@@ -85,6 +85,8 @@ ipcMain.handle('session:rename', (_e, { id, name }) => sessions.get(id)?.rename(
 ipcMain.handle('session:refresh', (_e, id) => sessions.get(id)?.refresh());
 ipcMain.handle('session:file', (_e, { id, ref }) => sessions.get(id)?.file(ref) ?? null);
 ipcMain.handle('session:save', (_e, { id, ref, text, expected }) => attempt(() => sessions.get(id).save(ref, text, expected)));
+ipcMain.handle('pullRequest:draft', (_e, id) => attempt(async () => ({ draft: await sessions.get(id).pullRequest.draft() })));
+ipcMain.handle('pullRequest:create', (_e, { id, form }) => attempt(() => sessions.get(id).pullRequest.create(form)));
 ipcMain.handle('session:links', (_e, { id, text }) => sessions.get(id)?.links(text) ?? []);
 ipcMain.handle('session:linkedFile', (_e, { id, fromUrl, href }) => sessions.get(id)?.linkedFile(fromUrl, href) ?? null);
 ipcMain.handle('shell:reveal', (_e, p) => shell.showItemInFolder(p));

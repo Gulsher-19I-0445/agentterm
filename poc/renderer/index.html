@@ -134,6 +134,23 @@
     </div>
   </div>
 
+  <div id="prBackdrop" class="modal-backdrop" hidden>
+    <div class="quick-input" id="prDialog" role="dialog" aria-label="Create pull request">
+      <div class="qi-title">Create Pull Request</div>
+      <div class="qi-row"><span class="codicon codicon-git-pull-request"></span><span id="prBranch"></span><input id="prBase" aria-label="Base branch" spellcheck="false"></div>
+      <div class="qi-label">Title</div>
+      <div class="qi-row"><input id="prTitle" aria-label="Title"></div>
+      <div class="qi-label">Description</div>
+      <textarea id="prBody" aria-label="Description" rows="9"></textarea>
+      <div id="prFiles"></div>
+      <div class="qi-error" id="prError" hidden></div>
+      <div class="qi-buttons">
+        <button class="btn secondary" id="prCancelBtn">Cancel</button>
+        <button class="btn primary" id="prCreateBtn"></button>
+      </div>
+    </div>
+  </div>
+
   <div id="hooksBackdrop" class="modal-backdrop" hidden>
     <div class="quick-input wide" id="hooksDialog" role="dialog" aria-label="Agent hooks">
       <div class="qi-title" id="hooksTitle"></div>
@@ -167,6 +184,7 @@
   <script src="usage.js"></script>
   <script src="markdown-editor.js"></script>
   <script src="comments.js"></script>
+  <script src="pull-request.js"></script>
   <script src="hooks.js"></script>
   <script src="commands.js"></script>
   <script src="app.js"></script>

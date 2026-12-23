@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:previous', 'session:reattached', 'session:plans', 'session:status', 'session:usage']);
+const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:previous', 'session:pullRequest', 'session:reattached', 'session:plans', 'session:status', 'session:usage']);
 
 contextBridge.exposeInMainWorld('api', {
   listShells: () => ipcRenderer.invoke('shells:list'),
@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('api', {
   killSession: id => ipcRenderer.invoke('session:kill', id),
   renameSession: (id, name) => ipcRenderer.invoke('session:rename', { id, name }),
   saveFile: (id, ref, text, expected) => ipcRenderer.invoke('session:save', { id, ref, text, expected }),
+  draftPullRequest: id => ipcRenderer.invoke('pullRequest:draft', id),
+  createPullRequest: (id, form) => ipcRenderer.invoke('pullRequest:create', { id, form }),
   getFile: (id, ref) => ipcRenderer.invoke('session:file', { id, ref }),
   findLinks: (id, text) => ipcRenderer.invoke('session:links', { id, text }),
   linkedFile: (id, fromUrl, href) => ipcRenderer.invoke('session:linkedFile', { id, fromUrl, href }),

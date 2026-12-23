@@ -1,10 +1,11 @@
 // Drives the real app. Each *.part.js runs inside the window of its own copy of the app, on a throwaway
-// repo and profile, all at the same time. Usage: npm run test:app [-- folder for screenshots]
+// repo and profile, all at the same time. Usage: npm run test:app [-- folder for screenshots [one part's name]]
 
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const fakeGh = require('../fake-gh');
 
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 // The windows cover each other, and Chromium slows timers in covered windows.
@@ -33,6 +34,11 @@ function runPart(file, shots) {
   fs.writeFileSync(script, `(async () => {\nconst REPO = ${JSON.stringify(repo)};\nconst FAKE_AGENT = ${JSON.stringify(path.join(__dirname, '..', 'fake-agent.js'))};\n${read('helpers.js')}\nawait ${read(file)}\n})()`);
   const env = { ...process.env, POC_DEBUG: '1', POC_SCRIPT: script, POC_SCREENSHOT: path.join(shots || base, `${name}.png`),
     CLAUDE_CONFIG_DIR: path.join(base, 'claude'), COPILOT_HOME: path.join(base, 'copilot'), CODEX_HOME: path.join(base, 'codex') }; // not the user's own agents
+  const gh = path.join(base, 'gh');
+  fs.mkdirSync(gh);
+  fs.writeFileSync(path.join(gh, 'checks.json'), JSON.stringify([{ name: 'build', bucket: 'fail' }, { name: 'lint', bucket: 'pass' }]));
+  fakeGh.install(gh, env);
+  for (const role of ['AUTHOR', 'COMMITTER']) Object.assign(env, { [`GIT_${role}_NAME`]: 't', [`GIT_${role}_EMAIL`]: 't@t' });
   const child = spawn(require('electron'), ['-r', path.join(__dirname, 'no-browser.js'), path.join(__dirname, '..', '..'), `--user-data-dir=${path.join(base, 'profile')}`, ...UNTHROTTLED], { env });
   let output = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', d => { output += d; });
@@ -49,7 +55,7 @@ function runPart(file, shots) {
 }
 
 (async () => {
-  const parts = fs.readdirSync(__dirname).filter(f => f.endsWith('.part.js'));
+  const parts = fs.readdirSync(__dirname).filter(f => f.endsWith('.part.js') && (!process.argv[3] || f === `${process.argv[3]}.part.js`));
   const results = await Promise.all(parts.map(f => runPart(f, process.argv[2])));
   const ok = results.length > 0 && results.every(r => r.ok);
   console.log(`\nApp checks ${ok ? 'passed' : 'FAILED'}: ${results.reduce((n, r) => n + r.passed, 0)} passed in ${results.length} parts`);

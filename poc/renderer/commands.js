@@ -21,6 +21,8 @@ const COMMANDS = [
   { id: 'maximize', title: 'Maximize or Restore Pane', keys: 'Ctrl+Shift+Enter', when: () => hasSession() && panes.layout !== 'single', run: () => panes.toggleMaximized() },
   { id: 'sidebar', title: 'Toggle Sidebar', keys: 'Ctrl+B', run: () => toggleSidebar() },
   { id: 'outputs', title: 'Toggle Outputs', keys: 'Ctrl+Alt+B', run: () => toggleOutputs() },
+  { id: 'pullRequest', title: 'Create Pull Request…', when: () => active()?.info.mode === 'git' && !active().pullRequest, run: () => pullRequest.open() },
+  { id: 'openPullRequest', title: 'Open Pull Request in Browser', when: () => Boolean(active()?.pullRequest), run: () => api.openExternal(active().pullRequest.url) },
   { id: 'refresh', title: 'Refresh Changes', when: hasSession, run: () => api.refresh(state.activeId) },
   { id: 'others', title: 'Show or Hide Changes Likely from Other Sessions', when: () => active()?.othersChanges.length > 0, run: () => toggleOthers() },
   { id: 'usage', title: 'Show or Hide Usage', when: hasSession, run: () => usageMeter.toggle() },
