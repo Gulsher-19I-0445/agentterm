@@ -1,6 +1,4 @@
 runPart(async () => {
-  const press = (init, target = document.activeElement) => target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: true, ...init }));
-  const inTerminal = () => document.activeElement === active()?.term.textarea;
   const pick = async text => { press({ code: 'KeyP', key: 'P', shiftKey: true }); $('#pickInput').value = text; $('#pickInput').dispatchEvent(new Event('input')); await sleep(0); };
   const enter = () => press({ code: 'Enter', key: 'Enter', ctrlKey: false });
 

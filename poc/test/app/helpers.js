@@ -16,6 +16,9 @@ const type = (s, text) => api.write(s.info.id, `${text}\r`);
 const screen = s => { const b = s.term.buffer.active; let t = ''; for (let y = 0; y < b.length; y++) t += b.getLine(y).translateToString(true) + '\n'; return t; };
 const row = s => document.querySelector(`#sessionList [data-id="${s.info.id}"]`).textContent.replace(/\s+/g, ' ');
 
+const press = (init, target = document.activeElement) => target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: true, ...init }));
+const inTerminal = () => document.activeElement === active()?.term.textarea;
+
 // The prompt's path may wrap over several rows.
 const prompt = async s => check('shell prompt appears', await until(() => /PS [^>]*>$/.test(screen(s).trimEnd())), screen(s));
 

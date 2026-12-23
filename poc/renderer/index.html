@@ -90,7 +90,11 @@
 
   <div id="modalBackdrop" hidden>
     <div class="quick-input" id="newSessionDialog" role="dialog" aria-label="New agent session">
-      <div class="qi-title">New Agent Session</div>
+      <div class="qi-title" id="dialogTitle"></div>
+      <div id="presetFields">
+        <div class="qi-label">Preset name</div>
+        <div class="qi-row"><span class="codicon codicon-bookmark"></span><input id="presetNameInput" spellcheck="false"></div>
+      </div>
       <div class="qi-label">Agent</div>
       <div class="qi-list" id="agentPicker"></div>
       <div class="qi-row">
@@ -112,8 +116,9 @@
         Isolate in a new git worktree and branch <span class="muted">(git repos only — keeps the agent's changes separate)</span></label>
       <div class="qi-error" id="dialogError" hidden></div>
       <div class="qi-buttons">
+        <button class="btn secondary" id="asPresetBtn">Save as Preset…</button>
         <button class="btn secondary" id="cancelBtn">Cancel</button>
-        <button class="btn primary" id="startBtn">Start <span class="kbd">Enter</span></button>
+        <button class="btn primary" id="startBtn"></button>
       </div>
     </div>
   </div>

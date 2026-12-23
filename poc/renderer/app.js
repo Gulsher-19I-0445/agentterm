@@ -42,6 +42,9 @@ const state = {
   shells: [],
   shellKind: store.get('shellKind', null),
   defaults: null,
+  presets: [],
+  presetError: '',       // why the presets file could not be read
+  editing: null,         // the preset the dialog is editing, or null when it starts a session
   sessions: new Map(),   // id -> session ui state
   order: [],
   activeId: null,
@@ -555,16 +558,48 @@ function showLatest(s, latest, activeTabChanged) {
 
 // ---------- new session dialog ----------
 
-function openDialog(agentId, folder) {
-  state.dialogAgent = agentId || state.dialogAgent || 'claude';
-  $('#folderInput').value = folder || store.get('recentFolders', [])[0] || state.defaults.cwd;
-  $('#dialogError').hidden = true;
-  $('#startBtn').disabled = false;
-  $('#shellInput').value = state.shellKind;
-  renderAgentPicker();
+const lastFolder = () => store.get('recentFolders', [])[0] || state.defaults.cwd;
+
+function openDialog({ agentId, folder = lastFolder(), preset = null } = {}) {
+  if (preset) fillDialog({ folder: '', isolate: true, ...preset });
+  else fillDialog({ agent: agentId, folder });
+  setDialogMode(preset);
+  showDialogError('');
   $('#modalBackdrop').hidden = false;
-  $('#commandInput').focus();
-  $('#commandInput').select();
+  const first = preset ? $('#presetNameInput') : $('#commandInput');
+  first.focus();
+  first.select();
+}
+
+function fillDialog({ name = '', agent = state.dialogAgent, command, shell = state.shellKind, folder, isolate }) {
+  state.dialogAgent = agent;
+  renderAgentPicker();
+  if (command !== undefined) $('#commandInput').value = command;
+  if (isolate !== undefined) $('#isolateInput').checked = isolate;
+  $('#presetNameInput').value = name;
+  $('#folderInput').value = folder;
+  const missing = state.shells.some(s => s.kind === shell) ? [] : [{ kind: shell, name: `${shell} (not found)` }];
+  $('#shellInput').innerHTML = [...state.shells, ...missing].map(s => `<option value="${esc(s.kind)}">${esc(s.name)}</option>`).join('');
+  $('#shellInput').value = shell;
+}
+
+function setDialogMode(preset) {
+  state.editing = preset;
+  $('#dialogTitle').textContent = !preset ? 'New Agent Session' : preset.name ? 'Edit Preset' : 'New Preset';
+  $('#presetFields').hidden = !preset;
+  $('#asPresetBtn').hidden = Boolean(preset);
+  $('#folderInput').placeholder = preset ? 'The folder you are working in' : 'C:\\path\\to\\project';
+  setSubmitButton();
+}
+
+function setSubmitButton({ busy = false } = {}) {
+  $('#startBtn').disabled = busy;
+  $('#startBtn').innerHTML = busy ? 'Starting…' : `${state.editing ? 'Save' : 'Start'} <span class="kbd">Enter</span>`;
+}
+
+function showDialogError(message) {
+  $('#dialogError').textContent = message;
+  $('#dialogError').hidden = !message;
 }
 
 function closeDialog() {
@@ -584,6 +619,7 @@ function renderAgentPicker() {
 }
 
 async function selectShell(kind) {
+  if (state.editing) return; // a preset's shell is its own
   state.shellKind = kind;
   store.set('shellKind', kind);
   const agents = await api.detectAgents(kind);
@@ -602,20 +638,52 @@ function moveAgent(delta) {
 }
 
 async function submitDialog() {
-  const folder = $('#folderInput').value.trim();
-  const command = $('#commandInput').value.trim();
-  const btn = $('#startBtn');
-  btn.disabled = true;
-  btn.textContent = 'Starting…';
+  const answers = {
+    agent: state.dialogAgent, command: $('#commandInput').value.trim(), shell: $('#shellInput').value,
+    folder: $('#folderInput').value.trim(), isolate: $('#isolateInput').checked,
+  };
+  setSubmitButton({ busy: true });
   try {
-    await startSession({ agentId: state.dialogAgent, command, folder, shellKind: state.shellKind, isolate: $('#isolateInput').checked });
+    if (state.editing) await savePreset({ name: $('#presetNameInput').value.trim(), ...answers }, state.editing.name);
+    else await launch(answers);
     closeDialog();
   } catch (err) {
-    $('#dialogError').textContent = err.message;
-    $('#dialogError').hidden = false;
+    showDialogError(err.message);
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = 'Start <span class="kbd">Enter</span>';
+    setSubmitButton();
+  }
+}
+
+const launch = ({ agent, command, shell, folder, isolate }) => startSession({ agentId: agent, command, folder, shellKind: shell, isolate });
+
+// ---------- presets ----------
+
+async function loadPresets() {
+  const r = await api.listPresets();
+  state.presetError = r.ok ? '' : r.error;
+  state.presets = r.ok ? r.presets : [];
+  renderWelcome();
+}
+
+async function savePreset(preset, previous) {
+  const r = await api.savePreset(preset, previous);
+  if (!r.ok) throw new Error(r.error);
+  await loadPresets();
+}
+
+async function removePreset({ name }) {
+  if (!window.confirm(`Delete the preset "${name}"?`)) return;
+  await api.removePreset(name);
+  await loadPresets();
+}
+
+async function launchPreset(preset) {
+  const settings = { isolate: true, ...preset, folder: preset.folder || active()?.info.folder || lastFolder() };
+  try { await launch(settings); }
+  catch (err) {
+    openDialog();
+    fillDialog(settings);
+    showDialogError(err.message);
   }
 }
 
@@ -628,6 +696,8 @@ function renderWelcome() {
     <div class="tagline">Any CLI coding agent. The terminal is the conversation. Every change stays visible.</div>
     <div class="cols">
       <div>
+        ${state.presets.length ? `<h2>Presets</h2>` + state.presets.map(p => `<div class="link-row" data-act="preset:${esc(p.name)}">${icon('bookmark')} ${esc(p.name)} <span class="hint">${esc(p.command)}</span></div>`).join('') : ''}
+        ${state.presetError ? `<div class="qi-error">Presets were not loaded. ${esc(state.presetError)}</div>` : ''}
         <h2>Start</h2>
         ${state.agents.map(a => a.installed
           ? `<div class="link-row" data-start="${a.id}">${icon(a.icon)} New ${esc(a.name)} session</div>`
@@ -686,8 +756,8 @@ function wire() {
     if (t.dataset.close) { e.stopPropagation(); return closeSession(t.dataset.close); }
     if (t.dataset.closeOut) { e.stopPropagation(); return closeOutput(t.dataset.closeOut); }
     if (t.dataset.agent) { state.dialogAgent = t.dataset.agent; renderAgentPicker(); $('#commandInput').focus(); return; }
-    if (t.dataset.start) return openDialog(t.dataset.start);
-    if (t.dataset.folder) return openDialog(null, t.dataset.folder);
+    if (t.dataset.start) return openDialog({ agentId: t.dataset.start });
+    if (t.dataset.folder) return openDialog({ folder: t.dataset.folder });
     if (t.dataset.reveal) return api.reveal(t.dataset.reveal);
     if (t.dataset.heading) return scrollToHeading(t.dataset.heading);
     if (t.dataset.act) return runCommand(t.dataset.act);
@@ -708,6 +778,8 @@ function wire() {
   });
   $('#shellInput').onchange = e => selectShell(e.target.value);
   $('#cancelBtn').onclick = closeDialog;
+  $('#asPresetBtn').onclick = () => { setDialogMode({}); $('#presetNameInput').focus(); };
+  window.addEventListener('focus', loadPresets); // the file may have been edited meanwhile
   $('#startBtn').onclick = submitDialog;
   $('#browseBtn').onclick = async () => {
     const f = await api.pickFolder($('#folderInput').value);
@@ -750,10 +822,9 @@ async function init() {
   wire();
   [state.shells, state.defaults] = await Promise.all([api.listShells(), api.defaults()]);
   if (!state.shells.some(s => s.kind === state.shellKind)) state.shellKind = state.shells[0].kind;
-  $('#shellInput').innerHTML = state.shells.map(s => `<option value="${esc(s.kind)}">${esc(s.name)}</option>`).join('');
   state.agents = await api.detectAgents(state.shellKind);
   state.dialogAgent = (state.agents.find(a => a.installed && a.bin) || state.agents[0]).id;
-  renderWelcome();
+  await loadPresets();
   renderAll();
 }
 

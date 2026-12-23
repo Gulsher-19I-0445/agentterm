@@ -23,19 +23,26 @@ const COMMANDS = [
   { id: 'closeOutput', title: 'Close Output Tab', when: hasTab, run: () => closeOutput(active().activeTab) },
   { id: 'reveal', title: 'Reveal Output in File Explorer', when: hasTab, run: () => revealOutput() },
   { id: 'revealFolder', title: 'Reveal Session Folder in File Explorer', when: hasSession, run: () => api.reveal(active().info.cwd) },
+  { id: 'newPreset', title: 'New Preset…', run: () => openDialog({ preset: {} }) },
   { id: 'devtools', title: 'Toggle Developer Tools', keys: 'F12', run: () => api.toggleDevTools() },
 ];
 
-// What can be done right now, including one command per session, agent and recent folder.
+// What can be done right now, including the commands for each preset, session, agent and recent folder.
 function availableCommands() {
   return [
+    ...state.presets.map((p, i) => ({ id: `preset:${p.name}`, title: `Launch Preset: ${p.name}`, digit: i < 9 ? String(i + 1) : undefined, run: () => launchPreset(p) })),
+    ...(state.presetError ? [{ id: 'presetError', title: 'Presets Were Not Loaded. Show Why…', run: () => window.alert(state.presetError) }] : []),
     ...COMMANDS.filter(c => !c.when || c.when()),
     ...state.order.map((id, i) => ({
       id: `session:${id}`, title: `Go to Session: ${state.sessions.get(id).title}`, keys: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => activate(id),
     })),
-    ...state.agents.filter(a => a.installed).map(a => ({ id: `start:${a.id}`, title: `New ${a.name} Session…`, run: () => openDialog(a.id) })),
-    { id: 'start:custom', title: 'New Session with Another Command…', run: () => openDialog('custom') },
-    ...store.get('recentFolders', []).map(f => ({ id: `folder:${f}`, title: `New Session in ${f}…`, run: () => openDialog(null, f) })),
+    ...state.agents.filter(a => a.installed).map(a => ({ id: `start:${a.id}`, title: `New ${a.name} Session…`, run: () => openDialog({ agentId: a.id }) })),
+    { id: 'start:custom', title: 'New Session with Another Command…', run: () => openDialog({ agentId: 'custom' }) },
+    ...store.get('recentFolders', []).map(f => ({ id: `folder:${f}`, title: `New Session in ${f}…`, run: () => openDialog({ folder: f }) })),
+    ...state.presets.flatMap(p => [
+      { id: `editPreset:${p.name}`, title: `Edit Preset: ${p.name}…`, run: () => openDialog({ preset: p }) },
+      { id: `removePreset:${p.name}`, title: `Delete Preset: ${p.name}`, run: () => removePreset(p) },
+    ]),
   ];
 }
 
@@ -66,7 +73,7 @@ const quickPick = (() => {
 
   function render() {
     $('#pickList').innerHTML = shown.map((item, i) => `<div class="qi-item ${i === selected ? 'selected' : ''}" data-pick="${i}">
-      <span class="label">${esc(item.title)}</span>${item.keys ? `<span class="kbd">${esc(item.keys)}</span>` : ''}</div>`).join('')
+      <span class="label">${esc(item.title)}</span>${item.keys || item.digit ? `<span class="kbd">${esc(item.keys || item.digit)}</span>` : ''}</div>`).join('')
       || '<div class="placeholder">No match</div>';
     $('#pickList .selected')?.scrollIntoView({ block: 'nearest' });
   }
@@ -96,7 +103,8 @@ const quickPick = (() => {
       else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
         selected = (selected + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
         render();
-      } else return;
+      } else if (!$('#pickInput').value && items.some(item => item.digit === e.key)) pick(items.find(item => item.digit === e.key));
+      else return;
       e.preventDefault();
     });
     // mousedown, because a click would blur the input first.
@@ -107,7 +115,7 @@ const quickPick = (() => {
     });
   }
 
-  // items: [{ title, keys, run }]
+  // items: [{ title, keys, digit, run }]. A digit runs its item when it is the first key typed.
   function open(list, placeholder) {
     items = list;
     $('#pickInput').placeholder = placeholder;

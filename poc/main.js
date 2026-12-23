@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const { AGENTS } = require('./lib/agents');
+const { Presets } = require('./lib/presets');
 const { Sessions } = require('./lib/sessions');
 const { detectShells, installedBins } = require('./lib/shells');
 const { PtyHost } = require('./host/client');
@@ -24,11 +25,20 @@ const sessions = new Sessions({
   worktreesDir: path.join(app.getPath('userData'), 'worktrees'),
 });
 
+const presets = new Presets(path.join(app.getPath('userData'), 'presets.json'));
+
 const shells = () => (shellsFound ??= detectShells());
 
 async function findShell(kind) {
-  const all = await shells();
-  return all.find(s => s.kind === kind) || all[0];
+  const shell = (await shells()).find(s => s.kind === kind);
+  if (!shell) throw new Error(`The shell "${kind}" was not found on this computer`);
+  return shell;
+}
+
+// For actions whose failure the user has to see.
+async function attempt(action) {
+  try { return { ok: true, ...await action() }; }
+  catch (err) { return { ok: false, error: err.message }; }
 }
 
 function openExternal(url) {
@@ -51,10 +61,12 @@ ipcMain.handle('dialog:pickFolder', async (_e, defaultPath) => {
   return r.canceled ? null : r.filePaths[0];
 });
 
-ipcMain.handle('session:create', async (_e, { shellKind, ...opts }) => {
-  try { return { ok: true, session: await sessions.create({ ...opts, shell: await findShell(shellKind) }) }; }
-  catch (err) { return { ok: false, error: err.message }; }
-});
+ipcMain.handle('presets:list', () => attempt(() => ({ presets: presets.list() })));
+ipcMain.handle('presets:save', (_e, { preset, previous }) => attempt(() => presets.save(preset, previous)));
+ipcMain.handle('presets:remove', (_e, name) => attempt(() => presets.remove(name)));
+
+ipcMain.handle('session:create', (_e, { shellKind, ...opts }) =>
+  attempt(async () => ({ session: await sessions.create({ ...opts, shell: await findShell(shellKind) }) })));
 
 ipcMain.handle('session:kill', (_e, id) => sessions.close(id));
 ipcMain.handle('session:refresh', (_e, id) => sessions.get(id)?.refresh());

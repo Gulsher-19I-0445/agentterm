@@ -157,7 +157,7 @@
     },
     {
       "id": "A8", "title": "Agent launch presets", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "S", "milestone": "M1", "status": "todo", "passes": false,
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "done", "passes": true,
       "summary": "Saved launch profiles: agent, flags, model, permission mode, shell, env vars and a starting prompt.",
       "depends_on": [],
       "acceptance": [
@@ -165,7 +165,8 @@
         "A preset launches from the command palette in two keystrokes",
         "Shell choice per preset (PowerShell, pwsh, Git Bash, WSL)"
       ],
-      "inspiration": ["Emdash", "ccmanager"]
+      "inspiration": ["Emdash", "ccmanager"],
+      "notes": "Kept in presets.json in the app's data folder. The palette opens with Ctrl+Shift+P and a digit launches a preset. Model and permission mode are flags in the command. Environment variables and a starting prompt are in the summary but not in the acceptance criteria, so they are not built."
     },
     {
       "id": "A9", "title": "Command palette and session hotkeys", "group": "terminals", "pain_point": "P1",

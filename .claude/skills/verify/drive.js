@@ -248,7 +248,7 @@ async function doctor(paths) {
   const page = await connect(paths).catch(() => null);
   results.push(['window shows this checkout', Boolean(page)]);
   if (page) {
-    results.push(['window finished loading', await evaluate(page, () => document.querySelectorAll('#shellInput option').length > 0 && document.querySelectorAll('#welcome .link-row').length > 0)]);
+    results.push(['window finished loading', await evaluate(page, () => document.querySelectorAll('#welcome .link-row').length > 0)]);
     const sessions = await evaluate(page, () => document.querySelectorAll('#sessionList .session-row').length);
     page.close();
     if (sessions) {

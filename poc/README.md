@@ -17,11 +17,12 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 - `lib/changes.js`: what changed since the session started.
 - `lib/shells.js`, `lib/paths.js`, `lib/links.js`: shells, path conversion and clickable paths.
 - `lib/plans.js`: finds plans that agents write in their own folders and links each to its session.
+- `lib/presets.js`: launch presets, in `presets.json` in the app's data folder. The file can be edited by hand.
 - `lib/agents/`: one adapter per agent.
 - `renderer/`: the UI, as plain scripts. Every action is a row in `commands.js`, which buttons, shortcuts and the palette share.
 
 ## Keys
-`Ctrl+Shift+P` all commands · `Ctrl+Shift+N` new session · `Ctrl+Shift+W` close session · `Ctrl+B` sidebar · `Ctrl+Alt+B` outputs · `Ctrl+1`-`Ctrl+9` go to session · `Ctrl+PgUp/PgDn` switch session · `Ctrl+click` open a path or URL · `F12` devtools
+`Ctrl+Shift+P` all commands · `Ctrl+Shift+P` then `1`-`9` launch a preset · `Ctrl+Shift+N` new session · `Ctrl+Shift+W` close session · `Ctrl+B` sidebar · `Ctrl+Alt+B` outputs · `Ctrl+1`-`Ctrl+9` go to session · `Ctrl+PgUp/PgDn` switch session · `Ctrl+click` open a path or URL · `F12` devtools
 
 Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pastes, and right-click does whichever applies.
 
