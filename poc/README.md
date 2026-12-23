@@ -28,6 +28,9 @@ Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pa
 ## Known limits
 - Worktrees are never cleaned up automatically. Remove them with `git worktree remove`. One made for a WSL session is locked, so run `git worktree unlock` first.
 - Closing the window ends its sessions (until A5).
+- Closing the window while an isolated session is still starting can leave its `agent/...` branch behind, usually with its worktree. No agent runs in it. Remove the branch with `git branch -D`, after its worktree if there is one.
+- If the app crashes and the PTY host then takes more than 3 seconds to answer at the next start, agents from before the crash keep running and are not shown. They end the next time the app connects to that host, for example when it is restarted.
+- UTF-16 text files show as "Binary file changed" instead of a diff. Windows PowerShell 5.1 writes UTF-16 when output is redirected with `>`.
 - Outside git, only the first 5000 files are tracked.
 - Copilot CLI, and any agent inside WSL, is not matched by process id yet. Its plans go to the session in the same folder that started before it. An agent run in another terminal in that folder can be mistaken for ours.
 - HTML previews run the page's scripts in a sandboxed frame, which can still reach the network.
