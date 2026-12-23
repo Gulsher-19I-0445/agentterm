@@ -65,7 +65,8 @@ test('hook events need the secret, and keep their address after a restart', asyn
   assert.equal((await start()).address('s1'), address);
 });
 
-test('a write that an agent reports belongs to its session only', () => {
+test('a write that an agent reports belongs to its session only', t => {
+  t.mock.timers.enable({ apis: ['Date'] });
   const [mine, other] = [new Ownership(), new Ownership()];
   const both = { active: true, othersActive: true };
   for (const o of [mine, other]) o.written('f', both);
@@ -76,8 +77,13 @@ test('a write that an agent reports belongs to its session only', () => {
 
   other.written('f', { active: true, othersActive: false }); // now it can only have been this one
   assert.equal(other.isOthers('f'), false);
+  t.mock.timers.tick(5000);
   other.reported('f', false);
   assert.equal(other.isOthers('f'), false);
+
+  other.written('g', { active: true, othersActive: false }); // the writer had been quiet, so it did not seem active
+  other.reported('g', false);
+  assert.equal(other.isOthers('g'), true);
 });
 
 test('events set the status of the session that sent them, and settle who wrote a shared file', async t => {
@@ -97,9 +103,10 @@ test('events set the status of the session that sent them, and settle who wrote 
   const command = event => JSON.parse(after).hooks[event][0].hooks[0].command;
   const event = JSON.stringify({ tool_name: 'Write', tool_input: { file_path: 'made.txt' }, cwd: folder });
   write(folder, 'event.json', event);
-  write(folder, 'agent.sh', `sleep 1; echo hi > made.txt\ncat event.json | { ${command('PostToolUse')}; }\nsleep 3\necho '{}' | { ${command('PermissionRequest')}; }\nsleep 30\n`);
+  write(folder, 'agent.sh', `sleep 4; echo hi > made.txt\ncat event.json | { ${command('PostToolUse')}; }\nsleep 3\necho '{}' | { ${command('PermissionRequest')}; }\nsleep 30\n`);
   const run = text => sessions.create({ agentId: 'custom', command: text, folder, isolate: false, shell });
-  const [hooked, other] = await Promise.all([run('bash agent.sh'), run('for i in $(seq 60); do echo $i; sleep 0.2; done')]);
+  const other = await run('for i in $(seq 100); do echo $i; sleep 0.2; done');
+  const hooked = await run('bash agent.sh'); // second, so that its file is new to both
   const owner = id => latest.get(id)?.find(c => c.path === 'made.txt')?.others;
   await until(() => owner(hooked.id) === false && owner(other.id) === true, 'the file to belong to the session that reported it');
   await until(() => status.get(hooked.id) === 'needs-you', 'the permission event');
