@@ -233,6 +233,11 @@ body.no-outputs #outputs, body.no-outputs #sashRight { display: none; }
 
 /* ---------- quick input dialog ---------- */
 #modalBackdrop { position: fixed; inset: 0; z-index: 100; display: flex; justify-content: center; align-items: flex-start; padding-top: 44px; }
+#quickPick { position: fixed; top: 44px; left: 0; right: 0; z-index: 100; display: flex; justify-content: center; pointer-events: none; }
+#quickPick .quick-input { pointer-events: auto; }
+#pickList { max-height: 50vh; overflow: auto; }
+#pickList .qi-item { flex: none; }
+#pickList .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-input {
   width: 620px; max-width: calc(100vw - 32px); background: var(--widget-bg); border: 1px solid #454545; border-radius: 8px;
   box-shadow: 0 0 8px 2px rgba(0,0,0,.6); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px;

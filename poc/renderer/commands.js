@@ -1,0 +1,123 @@
+'use strict';
+/* Every action in the app is a command. Buttons name one with data-act; shortcuts and the palette read the same table. */
+
+const sessionTab = s => s && s.openTabs.find(t => t.rel === s.activeTab);
+const hasSession = () => Boolean(active());
+const hasTab = () => Boolean(sessionTab(active()));
+
+const COMMANDS = [
+  { id: 'palette', title: 'Show All Commands', keys: 'Ctrl+Shift+P', run: () => showPalette() },
+  { id: 'new', title: 'New Agent Session…', keys: 'Ctrl+Shift+N', run: () => openDialog() },
+  { id: 'close', title: 'Close Session', keys: 'Ctrl+Shift+W', when: hasSession, run: () => closeSession(state.activeId) },
+  { id: 'next', title: 'Next Session', keys: 'Ctrl+PageDown', when: hasSession, run: () => activateBy(1) },
+  { id: 'previous', title: 'Previous Session', keys: 'Ctrl+PageUp', when: hasSession, run: () => activateBy(-1) },
+  { id: 'sidebar', title: 'Toggle Sidebar', keys: 'Ctrl+B', run: () => toggleSidebar() },
+  { id: 'outputs', title: 'Toggle Outputs', keys: 'Ctrl+Alt+B', run: () => toggleOutputs() },
+  { id: 'refresh', title: 'Refresh Changes', when: hasSession, run: () => api.refresh(state.activeId) },
+  { id: 'others', title: 'Show or Hide Changes Likely from Other Sessions', when: () => active()?.othersChanges.length > 0, run: () => toggleOthers() },
+  { id: 'follow', title: 'Toggle Follow Mode', when: hasSession, run: () => toggleFollow() },
+  { id: 'outline', title: 'Toggle Document Outline', when: () => isMarkdownPreview(active()), run: () => toggleOutline() },
+  { id: 'preview', title: 'Open Preview', when: () => hasOtherView(active(), 'preview'), run: () => switchView('preview') },
+  { id: 'diff', title: 'Open Changes', when: () => hasOtherView(active(), 'diff'), run: () => switchView('diff') },
+  { id: 'inline', title: 'Toggle Inline or Side-by-Side Diff', when: () => sessionTab(active())?.view === 'diff', run: () => toggleInlineDiff() },
+  { id: 'closeOutput', title: 'Close Output Tab', when: hasTab, run: () => closeOutput(active().activeTab) },
+  { id: 'reveal', title: 'Reveal Output in File Explorer', when: hasTab, run: () => revealOutput() },
+  { id: 'revealFolder', title: 'Reveal Session Folder in File Explorer', when: hasSession, run: () => api.reveal(active().info.cwd) },
+  { id: 'devtools', title: 'Toggle Developer Tools', keys: 'F12', run: () => api.toggleDevTools() },
+];
+
+// What can be done right now, including one command per session, agent and recent folder.
+function availableCommands() {
+  return [
+    ...COMMANDS.filter(c => !c.when || c.when()),
+    ...state.order.map((id, i) => ({
+      id: `session:${id}`, title: `Go to Session: ${state.sessions.get(id).title}`, keys: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => activate(id),
+    })),
+    ...state.agents.filter(a => a.installed).map(a => ({ id: `start:${a.id}`, title: `New ${a.name} Session…`, run: () => openDialog(a.id) })),
+    { id: 'start:custom', title: 'New Session with Another Command…', run: () => openDialog('custom') },
+    ...store.get('recentFolders', []).map(f => ({ id: `folder:${f}`, title: `New Session in ${f}…`, run: () => openDialog(null, f) })),
+  ];
+}
+
+const runCommand = id => availableCommands().find(c => c.id === id)?.run();
+
+function pressedKeys(e) {
+  const modifiers = [(e.ctrlKey || e.metaKey) && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
+  return [...modifiers, e.code.replace(/^(Key|Digit)/, '')].join('+');
+}
+
+// Runs before the terminal sees the key.
+function runShortcut(e) {
+  if (!$('#modalBackdrop').hidden) return;
+  const keys = pressedKeys(e);
+  const command = availableCommands().find(c => c.keys === keys);
+  if (!command) return;
+  e.preventDefault();
+  e.stopPropagation();
+  command.run();
+}
+
+// ---------- quick pick: a list filtered by typing ----------
+
+const quickPick = (() => {
+  let items = [];
+  let shown = [];
+  let selected = 0;
+
+  function render() {
+    $('#pickList').innerHTML = shown.map((item, i) => `<div class="qi-item ${i === selected ? 'selected' : ''}" data-pick="${i}">
+      <span class="label">${esc(item.title)}</span>${item.keys ? `<span class="kbd">${esc(item.keys)}</span>` : ''}</div>`).join('')
+      || '<div class="placeholder">No match</div>';
+    $('#pickList .selected')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function filter() {
+    const words = $('#pickInput').value.toLowerCase().split(/\s+/).filter(Boolean);
+    shown = items.filter(item => words.every(word => item.title.toLowerCase().includes(word)));
+    selected = 0;
+    render();
+  }
+
+  function close() { $('#quickPick').hidden = true; }
+
+  function pick(item) {
+    if (!item) return;
+    close();
+    focusTerminal();
+    item.run();
+  }
+
+  function wire() {
+    $('#pickInput').addEventListener('input', filter);
+    $('#pickInput').addEventListener('blur', close);
+    $('#pickInput').addEventListener('keydown', e => {
+      if (e.key === 'Escape') { close(); focusTerminal(); }
+      else if (e.key === 'Enter') pick(shown[selected]);
+      else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
+        selected = (selected + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
+        render();
+      } else return;
+      e.preventDefault();
+    });
+    // mousedown, because a click would blur the input first.
+    $('#pickList').addEventListener('mousedown', e => {
+      e.preventDefault();
+      const row = e.target.closest('[data-pick]');
+      if (row) pick(shown[row.dataset.pick]);
+    });
+  }
+
+  // items: [{ title, keys, run }]
+  function open(list, placeholder) {
+    items = list;
+    $('#pickInput').placeholder = placeholder;
+    $('#pickInput').value = '';
+    $('#quickPick').hidden = false;
+    filter();
+    $('#pickInput').focus();
+  }
+
+  return { open, wire };
+})();
+
+const showPalette = () => quickPick.open(availableCommands().filter(c => c.id !== 'palette'), 'Type a command');

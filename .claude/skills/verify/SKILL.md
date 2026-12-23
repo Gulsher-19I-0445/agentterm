@@ -17,7 +17,7 @@ Pick a new run name for each task. The name keeps your instance and evidence apa
 
 ## Which check to use
 
-- `cd poc && npm test` and `npm run test:app` are the regression suites. Run them for every change. `test:app` opens five windows for about 25 seconds. Add `-- <folder>` to keep its screenshots.
+- `cd poc && npm test` and `npm run test:app` are the regression suites. Run them for every change. `test:app` opens a window per part for about 25 seconds. Add `-- <folder>` to keep its screenshots.
 - Use this skill for what they skip. `test:app` starts sessions and opens files by calling the page's own functions, so it never touches the New Agent Session dialog, sidebar buttons or shortcuts, and it can't be explored.
 
 ## Launch
@@ -68,6 +68,7 @@ Stable handles:
 | Changes, artifacts and plans | `#changeList`, `#artifactList` |
 | Output tabs, path and state | `#outTabs .tab`, `#breadcrumbs` |
 | Output toolbar | `#outActions [data-act="follow"]`, also `outline`, `diff`, `preview`, `inline` |
+| Command palette | `#pickInput`, `#pickList .qi-item`. Open it with `Ctrl+Shift+P` |
 | Output body | `#diffHost`, `#fileHost`, `#mdBody`, `#mdOutline`, `.out-view.active` |
 | Dialog | `#agentPicker [data-agent="shell"]`, `#commandInput`, `#shellInput`, `#folderInput`, `#isolateInput`, `#startBtn`, `#dialogError` |
 

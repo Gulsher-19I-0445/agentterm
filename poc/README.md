@@ -6,7 +6,7 @@ The Electron app. `../feature_map.json` lists what is done and what is missing.
 npm install
 npm start
 npm test            # git, shells, PTY host, status, links, plans
-npm run test:app    # drives the real app; opens five windows for about 25 seconds
+npm run test:app    # drives the real app; opens a window per part for about 25 seconds
 ```
 
 ## Layout
@@ -18,10 +18,10 @@ npm run test:app    # drives the real app; opens five windows for about 25 secon
 - `lib/shells.js`, `lib/paths.js`, `lib/links.js`: shells, path conversion and clickable paths.
 - `lib/plans.js`: finds plans that agents write in their own folders and links each to its session.
 - `lib/agents/`: one adapter per agent.
-- `renderer/`: the UI, as plain scripts.
+- `renderer/`: the UI, as plain scripts. Every action is a row in `commands.js`, which buttons, shortcuts and the palette share.
 
 ## Keys
-`Ctrl+Shift+N` new session · `Ctrl+B` sidebar · `Ctrl+Alt+B` outputs · `Ctrl+PgUp/PgDn` switch session · `Ctrl+click` open a path or URL · `F12` devtools
+`Ctrl+Shift+P` all commands · `Ctrl+Shift+N` new session · `Ctrl+Shift+W` close session · `Ctrl+B` sidebar · `Ctrl+Alt+B` outputs · `Ctrl+1`-`Ctrl+9` go to session · `Ctrl+PgUp/PgDn` switch session · `Ctrl+click` open a path or URL · `F12` devtools
 
 Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pastes, and right-click does whichever applies.
 

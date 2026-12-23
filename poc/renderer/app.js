@@ -152,8 +152,15 @@ function activate(id) {
   document.body.classList.toggle('has-sessions', state.sessions.size > 0);
   diffShowing = null;
   renderAll();
-  requestAnimationFrame(() => { fitActive(); const s = active(); if (s) s.term.focus(); });
+  requestAnimationFrame(() => { fitActive(); if ($('#quickPick').hidden) focusTerminal(); });
 }
+
+function activateBy(delta) {
+  const i = state.order.indexOf(state.activeId);
+  activate(state.order[(i + delta + state.order.length) % state.order.length]);
+}
+
+const focusTerminal = () => active()?.term.focus();
 
 function fitActive() {
   const s = active();
@@ -189,13 +196,13 @@ function renderTermTabs() {
     return `<div class="tab ${id === state.activeId ? 'active' : ''}" data-id="${id}" title="${esc(s.info.command || 'shell')} — ${esc(s.info.cwd)}">
       ${sessionDot(s)} ${icon(s.info.agent.icon)} <span class="label">${esc(s.title)}</span>
       <button class="icon-btn small close" data-close="${id}" title="Close session">${icon('close')}</button></div>`;
-  }).join('') + `<button class="icon-btn" style="margin:5px 6px" id="tabsNew" title="New Agent Session (Ctrl+Shift+N)">${icon('add')}</button>`;
+  }).join('') + `<button class="icon-btn" style="margin:5px 6px" data-act="new" title="New Agent Session (Ctrl+Shift+N)">${icon('add')}</button>`;
 }
 
 function renderSessionList() {
   const host = $('#sessionList');
   if (!state.sessions.size) {
-    host.innerHTML = `<div class="placeholder">No agents running.<br><a data-action="new">Start an agent session</a></div>`;
+    host.innerHTML = `<div class="placeholder">No agents running.<br><a data-act="new">Start an agent session</a></div>`;
     return;
   }
   host.innerHTML = state.order.map(id => {
@@ -233,7 +240,7 @@ function renderChanges() {
     : changes.length ? changes.map(c => changeRow(c, 'diff', sel)).join('')
       : `<div class="placeholder">No changes yet. Edits the agent makes in<br><span class="muted">${esc(s.info.root)}</span><br>will appear here live.</div>`;
   if (s && s.othersChanges.length) {
-    $('#changeList').innerHTML += `<div class="row others" data-action="others" title="Written while this session was quiet and another session was active">
+    $('#changeList').innerHTML += `<div class="row others" data-act="others" title="Written while this session was quiet and another session was active">
       ${icon(s.showOthers ? 'chevron-down' : 'chevron-right')}<span class="label muted">Likely from other sessions (${s.othersChanges.length})</span></div>`
       + (s.showOthers ? s.othersChanges.map(c => changeRow(c, 'diff', sel)).join('') : '');
   }
@@ -291,6 +298,18 @@ function renderOutputTabs(s) {
   }).join('') : '';
 }
 
+const isMarkdownPreview = s => sessionTab(s)?.view === 'preview' && kindOf(s.activeTab) === 'markdown';
+
+function hasBothViews(s, { rel }) {
+  if (['text', 'image'].includes(kindOf(rel))) return false;
+  return Boolean(changeFor(s, rel)) || !s.plans.includes(rel); // a plan outside the project has no earlier version to compare
+}
+
+function hasOtherView(s, view) {
+  const tab = sessionTab(s);
+  return Boolean(tab) && tab.view !== view && hasBothViews(s, tab);
+}
+
 function renderToolbar(s, tab) {
   const followBtn = `<button class="icon-btn small ${state.follow ? 'active' : ''}" data-act="follow" title="${state.follow ? 'Following agent: auto-opens files as they change (click to stop)' : 'Follow agent: auto-open files as the agent changes them'}">${icon(state.follow ? 'eye' : 'eye-closed')}</button>`;
   if (!s || !tab) {
@@ -306,11 +325,10 @@ function renderToolbar(s, tab) {
     (i ? icon('chevron-right') : '') + (i === parts.length - 1 ? `${icon(fileIcon(tab.rel))}<span style="color:var(--fg)">${esc(p)}</span>` : `<span>${esc(p)}</span>`)).join('')
     + (c ? `<span class="pill st-${c.status}">${CHANGE_LABEL[c.status]}</span>` : `<span class="pill">${plan ? 'Plan' : 'Unchanged'}</span>`);
   const acts = [followBtn];
-  const k = kindOf(tab.rel);
-  if (k === 'markdown' && tab.view === 'preview') {
+  if (isMarkdownPreview(s)) {
     acts.push(`<button class="icon-btn small ${state.outline ? 'active' : ''}" data-act="outline" title="Toggle outline">${icon('list-tree')}</button>`);
   }
-  if (k !== 'text' && k !== 'image' && (c || !plan)) { // a plan outside the project has no earlier version to compare
+  if (hasBothViews(s, tab)) {
     acts.push(tab.view === 'diff'
       ? `<button class="icon-btn small" data-act="preview" title="Open Preview">${icon('open-preview')}</button>`
       : `<button class="icon-btn small" data-act="diff" title="Open Changes">${icon('git-compare')}</button>`);
@@ -324,7 +342,7 @@ function renderToolbar(s, tab) {
 
 async function renderOutputs() {
   const s = active();
-  const tab = s && s.openTabs.find(t => t.rel === s.activeTab);
+  const tab = sessionTab(s);
   renderOutputTabs(s);
   renderToolbar(s, tab);
   const token = ++renderToken;
@@ -551,8 +569,7 @@ function openDialog(agentId, folder) {
 
 function closeDialog() {
   $('#modalBackdrop').hidden = true;
-  const s = active();
-  if (s) s.term.focus();
+  focusTerminal();
 }
 
 function renderAgentPicker() {
@@ -664,18 +681,16 @@ function toggleOutputs() {
 
 function wire() {
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-close],[data-close-out],[data-id],[data-rel],[data-start],[data-folder],[data-act],[data-heading],[data-reveal],[data-action],[data-agent],#tabsNew');
+    const t = e.target.closest('[data-close],[data-close-out],[data-id],[data-rel],[data-start],[data-folder],[data-act],[data-heading],[data-reveal],[data-agent]');
     if (!t) return;
     if (t.dataset.close) { e.stopPropagation(); return closeSession(t.dataset.close); }
     if (t.dataset.closeOut) { e.stopPropagation(); return closeOutput(t.dataset.closeOut); }
-    if (t.id === 'tabsNew' || t.dataset.action === 'new') return openDialog();
     if (t.dataset.agent) { state.dialogAgent = t.dataset.agent; renderAgentPicker(); $('#commandInput').focus(); return; }
     if (t.dataset.start) return openDialog(t.dataset.start);
     if (t.dataset.folder) return openDialog(null, t.dataset.folder);
     if (t.dataset.reveal) return api.reveal(t.dataset.reveal);
     if (t.dataset.heading) return scrollToHeading(t.dataset.heading);
-    if (t.dataset.action === 'others') { const s = active(); s.showOthers = !s.showOthers; return renderChanges(); }
-    if (t.dataset.act) return toolbarAction(t.dataset.act);
+    if (t.dataset.act) return runCommand(t.dataset.act);
     if (t.dataset.id) return activate(t.dataset.id);
     if (t.dataset.rel) {
       if (t.closest('#outTabs')) { active().activeTab = t.dataset.rel; renderChanges(); return renderOutputs(); }
@@ -692,14 +707,6 @@ function wire() {
     else followLink(href, $('#mdBody').dataset.fileUrl);
   });
   $('#shellInput').onchange = e => selectShell(e.target.value);
-  $('#commandCenter').onclick = () => openDialog();
-  $('#newSessionBtn').onclick = e => { e.stopPropagation(); openDialog(); };
-  $('#refreshBtn').onclick = e => { e.stopPropagation(); const s = active(); if (s) api.refresh(s.info.id); };
-  $('#toggleSidebar').onclick = toggleSidebar;
-  $('#toggleOutputs').onclick = toggleOutputs;
-  $('#abAgents').onclick = toggleSidebar;
-  $('#abOutputs').onclick = toggleOutputs;
-  $('#abDevtools').onclick = () => api.toggleDevTools();
   $('#cancelBtn').onclick = closeDialog;
   $('#startBtn').onclick = submitDialog;
   $('#browseBtn').onclick = async () => {
@@ -714,39 +721,29 @@ function wire() {
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveAgent(e.key === 'ArrowDown' ? 1 : -1); }
   });
 
-  window.addEventListener('keydown', e => {
-    const ctrl = e.ctrlKey || e.metaKey;
-    let handled = true;
-    if (ctrl && e.shiftKey && e.code === 'KeyN') openDialog();
-    else if (ctrl && e.altKey && e.code === 'KeyB') toggleOutputs();
-    else if (ctrl && !e.shiftKey && e.code === 'KeyB') toggleSidebar();
-    else if (e.key === 'F12') api.toggleDevTools();
-    else if (ctrl && (e.key === 'PageDown' || e.key === 'PageUp') && state.order.length) {
-      const i = state.order.indexOf(state.activeId);
-      activate(state.order[(i + (e.key === 'PageDown' ? 1 : -1) + state.order.length) % state.order.length]);
-    } else handled = false;
-    if (handled) { e.preventDefault(); e.stopPropagation(); }
-  }, true);
+  quickPick.wire();
+  window.addEventListener('keydown', runShortcut, true);
 
   new ResizeObserver(() => fitActive()).observe($('#termHost'));
   initSash('#sashLeft', '--sidebar-w', ev => Math.max(170, Math.min(600, ev.clientX - 48)));
   initSash('#sashRight', '--outputs-w', ev => Math.max(260, Math.min(window.innerWidth - 400, window.innerWidth - ev.clientX)));
 }
 
-function toolbarAction(act) {
-  const s = active();
-  if (act === 'follow') { state.follow = !state.follow; store.set('follow', state.follow); return renderOutputs(); }
-  if (act === 'outline') { state.outline = !state.outline; store.set('outline', state.outline); return renderOutputs(); }
-  const tab = s && s.openTabs.find(t => t.rel === s.activeTab);
-  if (!tab) return;
-  if (act === 'preview' || act === 'diff') { tab.view = act; diffShowing = null; return renderOutputs(); }
-  if (act === 'inline') {
-    state.diffInline = !state.diffInline;
-    store.set('diffInline', state.diffInline);
-    if (diffEditor) diffEditor.updateOptions({ renderSideBySide: !state.diffInline });
-    return renderToolbar(s, tab);
-  }
-  if (act === 'reveal') api.getFile(s.info.id, tab.rel).then(d => d && api.reveal(d.abs));
+function toggleFollow() { state.follow = !state.follow; store.set('follow', state.follow); renderOutputs(); }
+function toggleOutline() { state.outline = !state.outline; store.set('outline', state.outline); renderOutputs(); }
+function toggleOthers() { const s = active(); s.showOthers = !s.showOthers; renderChanges(); }
+function switchView(view) { sessionTab(active()).view = view; diffShowing = null; renderOutputs(); }
+
+function toggleInlineDiff() {
+  state.diffInline = !state.diffInline;
+  store.set('diffInline', state.diffInline);
+  if (diffEditor) diffEditor.updateOptions({ renderSideBySide: !state.diffInline });
+  renderToolbar(active(), sessionTab(active()));
+}
+
+async function revealOutput() {
+  const file = await api.getFile(state.activeId, active().activeTab);
+  if (file) api.reveal(file.abs);
 }
 
 async function init() {

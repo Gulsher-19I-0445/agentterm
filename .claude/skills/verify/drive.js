@@ -187,8 +187,8 @@ async function press(page, keys) {
   const parts = keys.split('+');
   const name = parts.pop();
   const unknown = parts.find(p => !MODIFIERS[p]);
-  const key = KEYS[name] || (/^[A-Z]$/.test(name) && { code: `Key${name}`, vk: name.charCodeAt(0) });
-  if (unknown || !key) throw new Error(`Unknown key in "${keys}". Use Ctrl, Shift or Alt with A-Z or ${Object.keys(KEYS).join(', ')}`);
+  const key = KEYS[name] || (/^[A-Z]$/.test(name) && { code: `Key${name}`, vk: name.charCodeAt(0) }) || (/^\d$/.test(name) && { code: `Digit${name}`, vk: name.charCodeAt(0) });
+  if (unknown || !key) throw new Error(`Unknown key in "${keys}". Use Ctrl, Shift or Alt with A-Z, 0-9 or ${Object.keys(KEYS).join(', ')}`);
   if (/^(Ctrl\+(Shift\+)?)[CVX]$/.test(keys)) throw new Error('This would read or replace the user\'s clipboard. npm run test:app covers copy and paste');
   const modifiers = parts.reduce((sum, p) => sum | MODIFIERS[p], 0);
   const event = { modifiers, key: KEYS[name] ? name : parts.includes('Shift') ? name : name.toLowerCase(), code: key.code, windowsVirtualKeyCode: key.vk };

@@ -15,22 +15,23 @@
       <span class="codicon codicon-terminal tb-logo"></span>
       <span class="tb-name">AgentTerm</span>
     </div>
-    <button id="commandCenter" class="command-center" title="New agent session (Ctrl+Shift+N)">
+    <button id="commandCenter" data-act="new" class="command-center" title="New agent session (Ctrl+Shift+N)">
       <span class="codicon codicon-search"></span>
       <span id="ccLabel">Start an agent session…</span>
     </button>
     <div class="tb-right">
-      <button class="icon-btn" id="toggleSidebar" title="Toggle Sidebar (Ctrl+B)"><span class="codicon codicon-layout-sidebar-left"></span></button>
-      <button class="icon-btn" id="toggleOutputs" title="Toggle Outputs (Ctrl+Alt+B)"><span class="codicon codicon-layout-sidebar-right"></span></button>
+      <button class="icon-btn" data-act="sidebar" title="Toggle Sidebar (Ctrl+B)"><span class="codicon codicon-layout-sidebar-left"></span></button>
+      <button class="icon-btn" data-act="outputs" title="Toggle Outputs (Ctrl+Alt+B)"><span class="codicon codicon-layout-sidebar-right"></span></button>
     </div>
   </header>
 
   <div id="workbench">
     <nav id="activitybar">
-      <button class="ab-item active" id="abAgents" title="Agents (Ctrl+B)"><span class="codicon codicon-hubot"></span></button>
-      <button class="ab-item" id="abOutputs" title="Outputs (Ctrl+Alt+B)"><span class="codicon codicon-git-compare"></span></button>
+      <button class="ab-item active" id="abAgents" data-act="sidebar" title="Agents (Ctrl+B)"><span class="codicon codicon-hubot"></span></button>
+      <button class="ab-item" id="abOutputs" data-act="outputs" title="Outputs (Ctrl+Alt+B)"><span class="codicon codicon-git-compare"></span></button>
       <div class="ab-spacer"></div>
-      <button class="ab-item" id="abDevtools" title="Developer Tools (F12)"><span class="codicon codicon-debug-console"></span></button>
+      <button class="ab-item" data-act="palette" title="Show All Commands (Ctrl+Shift+P)"><span class="codicon codicon-list-selection"></span></button>
+      <button class="ab-item" data-act="devtools" title="Developer Tools (F12)"><span class="codicon codicon-debug-console"></span></button>
     </nav>
 
     <aside id="sidebar">
@@ -38,14 +39,14 @@
       <section class="sb-section" id="secSessions">
         <div class="sb-header">
           <span class="codicon codicon-chevron-down"></span><span>SESSIONS</span>
-          <div class="sb-actions"><button class="icon-btn small" id="newSessionBtn" title="New Agent Session"><span class="codicon codicon-add"></span></button></div>
+          <div class="sb-actions"><button class="icon-btn small" data-act="new" title="New Agent Session"><span class="codicon codicon-add"></span></button></div>
         </div>
         <div class="sb-body" id="sessionList"></div>
       </section>
       <section class="sb-section grow" id="secChanges">
         <div class="sb-header">
           <span class="codicon codicon-chevron-down"></span><span>CHANGES</span><span class="badge" id="changesBadge" hidden></span>
-          <div class="sb-actions"><button class="icon-btn small" id="refreshBtn" title="Refresh"><span class="codicon codicon-refresh"></span></button></div>
+          <div class="sb-actions"><button class="icon-btn small" data-act="refresh" title="Refresh"><span class="codicon codicon-refresh"></span></button></div>
         </div>
         <div class="sb-body" id="changeList"></div>
       </section>
@@ -117,6 +118,13 @@
     </div>
   </div>
 
+  <div id="quickPick" hidden>
+    <div class="quick-input" role="dialog" aria-label="Command palette">
+      <div class="qi-row"><input id="pickInput" spellcheck="false" aria-label="Filter"></div>
+      <div class="qi-list" id="pickList"></div>
+    </div>
+  </div>
+
   <!-- UMD bundles must load before Monaco's AMD loader defines `define`. -->
   <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
@@ -125,6 +133,7 @@
   <script src="../node_modules/monaco-editor/min/vs/loader.js"></script>
   <script src="markdown.js"></script>
   <script src="terminal.js"></script>
+  <script src="commands.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
   "project": "AgentTerm",
   "description": "Terminal-first desktop workspace for running any CLI coding agent, with plans, specs, diffs and artifacts visible without leaving the app.",
   "version": 1,
-  "updated": "2026-12-22",
+  "updated": "2026-12-24",
   "source": "https://claude.ai/artifact/Gxv62qFfBUpxrThtdBbfja",
   "legend": {
     "priority": {
@@ -169,7 +169,7 @@
     },
     {
       "id": "A9", "title": "Command palette and session hotkeys", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "S", "milestone": "M1", "status": "todo", "passes": false,
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "done", "passes": true,
       "summary": "Ctrl+Shift+P for every action, Ctrl+1 to Ctrl+9 to switch sessions.",
       "depends_on": [],
       "acceptance": [
