@@ -11,6 +11,7 @@ const { replay } = require('./replay');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const COVERED = ['poc/main.js', 'poc/lib/sessions.js', 'poc/host/client.js', 'poc/host/host.js', 'poc/host/protocol.js'];
 const ENDS = 'EndingEndsEveryAgent';
+const WITH_APP = 'AgentsEndWithTheApp';
 const STARTS = 'ClosedWindowStartsNothing';
 const SHOWS = 'OpenWindowShowsEveryAgent';
 
@@ -22,6 +23,7 @@ const VARIANTS = [
   { name: '#use does not list host.running', constants: { ListsRunning: 'FALSE' }, breaks: SHOWS },
   { name: 'dispose() does not kill the PTY', constants: { KillsOnClose: 'FALSE' }, breaks: SHOWS },
   { name: 'closeAll() does not close each session', constants: { ClosesEach: 'FALSE' }, breaks: ENDS },
+  { name: 'the PTY host does not end what a crashed app left', constants: { EndsAbandoned: 'FALSE' }, breaks: WITH_APP },
   { name: 'a live host can fail to answer in time (assumption 2)', constants: { HostCanStall: 'TRUE' }, breaks: SHOWS },
   { name: 'no agent ever runs (the rules would hold for no reason)', rules: ['NoAgentEverRuns'], breaks: 'NoAgentEverRuns' },
 ];

@@ -7,13 +7,14 @@ const { AGENTS } = require('./lib/agents');
 const { applyHooks, hookAgents, planHooks } = require('./lib/hook-setup');
 const { Presets } = require('./lib/presets');
 const { Sessions } = require('./lib/sessions');
+const { Settings } = require('./lib/settings');
 const { detectShells, installedBins } = require('./lib/shells');
 const { PtyHost } = require('./host/client');
 
 const isWin = process.platform === 'win32';
 
 let win = null;
-let endSessions = false; // whether closing the window also ends the agents
+let endSessions = false; // whether to end the agents this time, whatever the setting says
 let shellsFound = null;
 
 function send(channel, payload) {
@@ -26,6 +27,9 @@ const sessions = new Sessions({
   send,
   dataDir: app.getPath('userData'),
 });
+
+const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
+sessions.keepRunning(settings.all().keepAgentsRunning);
 
 const presets = new Presets(path.join(app.getPath('userData'), 'presets.json'));
 
@@ -66,6 +70,12 @@ ipcMain.handle('dialog:pickFolder', async (_e, defaultPath) => {
 ipcMain.handle('presets:list', () => attempt(() => ({ presets: presets.list() })));
 ipcMain.handle('presets:save', (_e, { preset, previous }) => attempt(() => presets.save(preset, previous)));
 ipcMain.handle('presets:remove', (_e, name) => attempt(() => presets.remove(name)));
+
+ipcMain.handle('settings:all', () => settings.all());
+ipcMain.handle('settings:keepAgentsRunning', (_e, value) => attempt(() => {
+  settings.set('keepAgentsRunning', value);
+  sessions.keepRunning(value);
+}));
 
 ipcMain.handle('hooks:agents', () => hookAgents());
 ipcMain.handle('hooks:plan', (_e, agent) => attempt(() => ({ plan: planHooks(agent) })));
@@ -159,7 +169,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
   });
   app.on('window-all-closed', async () => {
-    try { await (endSessions ? sessions.closeAll() : sessions.detachAll()); } catch (err) { console.error('closing sessions failed', err.message); }
+    try { await (endSessions || !settings.all().keepAgentsRunning ? sessions.closeAll() : sessions.detachAll()); } catch (err) { console.error('closing sessions failed', err.message); }
     app.quit();
   });
 }

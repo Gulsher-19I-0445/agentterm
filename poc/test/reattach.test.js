@@ -14,6 +14,7 @@ function open(t, dir) {
     openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), dataDir: dir,
     send: (channel, e) => events.push({ channel, ...e }),
   });
+  sessions.keepRunning(true);
   cleanup(t, () => sessions.closeAll());
   const of = (channel, id) => events.filter(e => e.channel === channel && (e.id ?? e.info?.id) === id);
   return {

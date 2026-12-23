@@ -11,7 +11,7 @@ const TLC = {
   sha256: '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88',
   file: path.join(os.homedir(), '.cache', 'agentterm-tla', 'tla2tools-1.7.4.jar'),
 };
-const RULES = ['EndingEndsEveryAgent', 'ClosedWindowStartsNothing', 'OpenWindowShowsEveryAgent'];
+const RULES = ['EndingEndsEveryAgent', 'AgentsEndWithTheApp', 'ClosedWindowStartsNothing', 'OpenWindowShowsEveryAgent'];
 
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 
@@ -53,6 +53,8 @@ const STEPS = {
   HostHandlesMessage: (_id, message) => `The PTY host handles '${message[1]}' for ${message[2]}`,
   ProgramExits: id => `The program in ${id} exits by itself`,
   HostExitsUnused: () => 'The PTY host exits because it is unused',
+  ChangeSetting: (_id, _message, { keep }) => `The user chooses to ${keep === 'TRUE' ? 'keep agents running' : 'end agents'} when the app closes`,
+  HostEndsAbandoned: () => 'The PTY host ends every PTY, because no app is left',
   HostCrashes: () => 'The PTY host crashes',
 };
 

@@ -48,6 +48,7 @@ const state = {
   hookAgents: [],        // agents whose hooks the app can install
   sessions: new Map(),   // id -> session ui state
   order: [],
+  settings: {},          // the main process keeps them
   previous: [],          // closed sessions that can be resumed or started again
   showPrevious: store.get('showPrevious', true),
   activeId: null,
@@ -315,6 +316,7 @@ function renderStatus() {
     L.push(`<div class="item remote">${icon('terminal')} AgentTerm</div>`);
     R.push(`<div class="item">${state.agents.filter(a => a.installed && a.bin).length} agent CLIs detected</div>`);
   }
+  if (state.settings.keepAgentsRunning) R.push(`<button class="item clickable" data-act="endAgents" title="Agents keep running, and can keep spending tokens, when the app closes. Click to end them with the app instead">${icon('debug-continue')} Agents outlive the app</button>`);
   $('#statusLeft').innerHTML = L.join('');
   $('#statusRight').innerHTML = R.join('');
   usageMeter.render();
@@ -913,9 +915,16 @@ async function revealOutput() {
   if (file) api.reveal(file.abs);
 }
 
+async function keepAgentsRunning(value) {
+  const r = await api.keepAgentsRunning(value);
+  if (!r.ok) return window.alert(r.error);
+  state.settings.keepAgentsRunning = value;
+  renderStatus();
+}
+
 async function init() {
   wire();
-  [state.shells, state.defaults] = await Promise.all([api.listShells(), api.defaults()]);
+  [state.shells, state.defaults, state.settings] = await Promise.all([api.listShells(), api.defaults(), api.settings()]);
   if (!state.shells.some(s => s.kind === state.shellKind)) state.shellKind = state.shells[0].kind;
   state.agents = await api.detectAgents(state.shellKind);
   state.dialogAgent = (state.agents.find(a => a.installed && a.bin) || state.agents[0]).id;

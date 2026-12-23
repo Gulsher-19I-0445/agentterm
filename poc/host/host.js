@@ -1,6 +1,6 @@
 // PTY host: a separate process that owns every PTY and serves the UI over a local socket.
-// It knows nothing about agents, git or windows. A client going away never ends a PTY;
-// only an explicit `kill` or the program exiting does.
+// It knows nothing about agents, git or windows. When the last client goes away, also by crashing, its PTYs end,
+// unless a client asked to keep them.
 
 const crypto = require('crypto');
 const net = require('net');
@@ -15,6 +15,7 @@ const IDLE_EXIT_MS = 10000; // with no client and no PTY left there is nothing t
 
 const ptys = new Map(); // id -> { proc, screen, info, held }
 const clients = new Set();
+let keepsRunning = false; // what the last client asked for
 let idleTimer = null;
 
 function broadcast(message) {
@@ -104,6 +105,7 @@ const handlers = {
     ptys.get(id)?.proc.resize(cols, rows);
     ptys.get(id)?.screen.resize(cols, rows);
   },
+  keepRunning({ value }) { keepsRunning = value === true; },
   kill({ id }) { ptys.get(id)?.proc.kill(); },
 };
 
@@ -125,7 +127,10 @@ const server = net.createServer(socket => {
     reply({ type: 'welcome', running: [...ptys].map(([id, { proc, info }]) => ({ id, pid: proc.pid, info })) });
   });
   socket.on('error', () => {});
-  socket.on('close', () => { clients.delete(socket); exitWhenUnused(); });
+  socket.on('close', () => {
+    if (clients.delete(socket) && !clients.size && !keepsRunning) for (const { proc } of ptys.values()) proc.kill();
+    exitWhenUnused();
+  });
 });
 
 // A PTY that exits mid-write or mid-resize throws from node-pty; other sessions must survive it.

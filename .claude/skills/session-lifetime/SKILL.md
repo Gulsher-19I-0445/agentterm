@@ -5,11 +5,11 @@ description: Check that no agent keeps running where the user cannot see or stop
 
 # Session lifetime
 
-**The property:** while the window is open, every running agent is in the session list. After the user ends all sessions, no agent is running. After the user only closes the window, the agents that were in the list run on, and no other agent starts.
+**The property:** while the window is open, every running agent is in the session list. When the app closes or crashes, every agent ends, unless the user chose to keep agents running (`keepAgentsRunning`). Then the agents that were in the list run on, and no other agent starts. `End All Sessions and Quit` always ends every agent.
 
 **The harm if it breaks:** an agent keeps editing files and spending money, and nothing on screen shows it or can stop it.
 
-The UI's main process and the PTY host are separate processes, so the property depends on the order of events between them. `SessionLifetime.tla` is a small model of those events, and TLC tries every order. `replay.js` runs six important orders on the real `Sessions`, `PtyHost` and host process.
+The UI's main process and the PTY host are separate processes, so the property depends on the order of events between them. `SessionLifetime.tla` is a small model of those events, and TLC tries every order. `replay.js` runs seven important orders on the real `Sessions`, `PtyHost` and host process.
 
 ## Run it
 
@@ -41,12 +41,12 @@ The model was last compared with the code at that commit.
 
 | Code | In the model |
 |---|---|
-| `poc/main.js` `app.whenReady`, `window-all-closed` | `StartApp`, `CloseWindow`, `QuitApp`; constant `ReattachesFirst` |
+| `poc/main.js` `app.whenReady`, `window-all-closed` | `StartApp`, `CloseWindow`, `QuitApp`, `ChangeSetting`; constant `ReattachesFirst` |
 | `poc/lib/sessions.js` `Sessions.reattach`, `#use`, `#host` | `Reattach`, `HostOpens`, `HostFailsToOpen`, `HostLost`; constant `ListsRunning` |
 | `poc/lib/sessions.js` `Sessions.create`, `Session.start` | `StartSession`, `AskForHost`, `SpawnSession`; constant `RefusesWhenClosing` |
-| `poc/lib/sessions.js` `Sessions.close`, `closeAll`, `detachAll`, `#stop`, `Session.dispose`, `detach` | `CloseSession`, `LeaveSessions`; constants `KillsOnClose`, `ClosesEach` |
+| `poc/lib/sessions.js` `Sessions.close`, `closeAll`, `detachAll`, `#stop`, `keepRunning`, `Session.dispose`, `detach` | `CloseSession`, `LeaveSessions`; constants `KillsOnClose`, `ClosesEach` |
 | `poc/host/client.js` `PtyHost.find`, `open`, `spawn`, `kill`, `close` | `Reattach`, `HostOpens`, and the messages in `pipe`; constant `HostCanStall` |
-| `poc/host/host.js` `handlers`, `exitWhenUnused`, `proc.onExit` | `HostHandlesMessage`, `HostExitsUnused`, `ProgramExits` |
+| `poc/host/host.js` `handlers`, `exitWhenUnused`, `proc.onExit` | `HostHandlesMessage`, `HostEndsAbandoned`, `HostExitsUnused`, `ProgramExits`; constant `EndsAbandoned` |
 | `poc/host/protocol.js` | Messages arrive whole and in order |
 
 One action is one run of JavaScript between two `await`s or events. Constants say which protections the code has. Their values in `SessionLifetime.cfg` describe the code as it is.
@@ -61,6 +61,7 @@ One action is one run of JavaScript between two `await`s or events. Constants sa
 4. `kill` ends the PTY, and a PTY ends with its host process.
 5. Every tracker takes time to dispose, as git trackers do.
 6. Only one UI runs at a time (`app.requestSingleInstanceLock`).
+7. The host handles a `keepRunning` message before it sees the socket that sent it close. A change of the setting and the host's knowledge of it are therefore one step.
 
 **Not covered:** programs that detach from their terminal, sessions that fail to spawn, worktrees or branches left behind, what the renderer draws, and macOS or Linux behavior.
 
@@ -72,7 +73,7 @@ One action is one run of JavaScript between two `await`s or events. Constants sa
 4. If the change affects an order that `replay.js` runs, or adds one that matters, update its scenarios too.
 5. Run the check. When the model describes the code at a new commit, and only then, put that commit in the `Sync commit` line. Never move it only to make exit code 2 go away.
 
-Until A5 the first promise was that closing the window ends every agent. A5's acceptance needs agents to run on, so `ClosingEndsEveryAgent` was replaced by `EndingEndsEveryAgent` and `ClosedWindowStartsNothing` on 2026-12-24. The owner has not reviewed the new wording yet.
+Until A5 the first promise was that closing the window ends every agent. A5 needs agents that can run on, and on 2026-12-24 the owner decided that they do so only when the user asks. `AgentsEndWithTheApp`, `EndingEndsEveryAgent` and `ClosedWindowStartsNothing` replace `ClosingEndsEveryAgent`.
 
 ## When it breaks
 

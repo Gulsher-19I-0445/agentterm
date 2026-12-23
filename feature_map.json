@@ -131,7 +131,7 @@
         "Works on Windows without tmux or WSL"
       ],
       "inspiration": ["Agent Deck", "mulmoterminal"],
-      "notes": "Checked with the real Claude Code 2.1.357 and Copilot CLI 1.0.129 after closing and after killing the app. Closing the window now leaves agents running without asking; the palette has End All Sessions and Quit. For G5: the running PTY host keeps the old version's program file in use during an update."
+      "notes": "Checked with the real Claude Code 2.1.357 and Copilot CLI 1.0.129 after closing and after killing the app. Agents run on only with the setting keepAgentsRunning, which is off by default (the owner's decision). Otherwise they end when the app closes or crashes. For G5: the running PTY host keeps the old version's program file in use during an update."
     },
     {
       "id": "A6", "title": "Resume conversations", "group": "terminals", "pain_point": "P1",

@@ -47,6 +47,7 @@ test.describe('sessions', { concurrency: true }, () => {
     const dir = tempDir(t, 'data');
     const [shell] = await detectShells();
     const other = await PtyHost.open(dir);
+    other.keepRunning(true);
     await other.spawn({ id: 'left', cols: 80, rows: 24, env: process.env, file: shell.file, args: [], cwd: dir });
     await other.close();
     await openSessions(t, dir).sessions.reattach();
@@ -64,6 +65,7 @@ test.describe('sessions', { concurrency: true }, () => {
       return host;
     };
     const { sessions } = openSessions(t, dir, openHost);
+    sessions.keepRunning(true); // or the host would end what this looks for
     const [shell] = await detectShells();
     await sessions.create(options(tempRepo(t), shell));
     const late = sessions.create(options(tempRepo(t), shell)).then(info => info.id, () => null);

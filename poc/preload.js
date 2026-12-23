@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('api', {
   listPresets: () => ipcRenderer.invoke('presets:list'),
   savePreset: (preset, previous) => ipcRenderer.invoke('presets:save', { preset, previous }),
   removePreset: name => ipcRenderer.invoke('presets:remove', name),
+  settings: () => ipcRenderer.invoke('settings:all'),
+  keepAgentsRunning: value => ipcRenderer.invoke('settings:keepAgentsRunning', value),
   hookAgents: () => ipcRenderer.invoke('hooks:agents'),
   planHooks: agent => ipcRenderer.invoke('hooks:plan', agent),
   applyHooks: (agent, shown) => ipcRenderer.invoke('hooks:apply', { agent, shown }),

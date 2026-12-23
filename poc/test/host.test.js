@@ -21,10 +21,24 @@ async function openHost(t, dir) {
 }
 
 test.describe('pty host', { concurrency: true }, () => {
-  test('a PTY outlives the client that started it, and an explicit kill ends it', async t => {
+  test('PTYs end when the last client goes away, unless one asked to keep them', async t => {
+    const dir = tempDir(t);
+    const [shell] = await detectShells();
+    const [first, other] = [await PtyHost.open(dir), await PtyHost.open(dir)];
+    await first.spawn({ id: 'one', cols: 80, rows: 24, env, ...launchSpec(shell, '', dir) });
+    const ended = new Promise(resolve => other.once('exit', resolve));
+    await first.close();
+    assert.equal(await Promise.race([ended, new Promise(resolve => setTimeout(resolve, 1500, 'runs'))]), 'runs');
+    await other.close();
+    await new Promise(resolve => setTimeout(resolve, 2000)); // looking earlier would be a client that goes away too
+    assert.deepEqual((await openHost(t, dir)).running, []);
+  });
+
+  test('a PTY kept running outlives the client that started it, and an explicit kill ends it', async t => {
     const dir = tempDir(t);
     const [shell] = await detectShells();
     const first = await PtyHost.open(dir);
+    first.keepRunning(true);
     await first.spawn({ id: 'one', cols: 80, rows: 24, env, ...launchSpec(shell, '', dir) });
     await first.close();
     const second = await openHost(t, dir);

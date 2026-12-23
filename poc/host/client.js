@@ -130,6 +130,8 @@ class PtyHost extends EventEmitter {
 
   write(id, data) { this.#send({ type: 'write', id, data }); }
   resize(id, cols, rows) { this.#send({ type: 'resize', id, cols, rows }); }
+  // Whether PTYs run on when this UI goes away. The host ends them if it was never told.
+  keepRunning(value) { this.#send({ type: 'keepRunning', value }); }
   kill(id) { this.#send({ type: 'kill', id }); }
 
   // Resolves once everything sent so far has reached the host.

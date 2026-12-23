@@ -85,8 +85,17 @@ const SCENARIOS = {
     await next.closeAll();
     return listed && endsEveryAgent(dir);
   },
+  'agents end with a crashed app, unless the user keeps them running': async ({ dir, open, start }) => {
+    const app = open();
+    app.keepRunning(false);
+    await start(app);
+    await app.detachAll(); // ends nothing itself, like a crash
+    await sleep(3000); // looking earlier would be an app that goes away too
+    return !(await running(dir)).length;
+  },
   'agents left by a crashed app are listed at the next start': async ({ dir, open, shell, repo }) => {
     const crashed = await PtyHost.open(dir);
+    crashed.keepRunning(true);
     const info = { id: 'left', agent: { id: 'shell' }, command: '', shell, root: repo, cwd: repo, mode: 'git', startedAt: Date.now() };
     await crashed.spawn({ id: 'left', info, cols: 80, rows: 24, env: process.env, file: shell.file, args: [], cwd: dir });
     await crashed.close();
@@ -111,7 +120,12 @@ async function runScenario(scenario, shell) {
   fs.mkdirSync(dir);
   execFileSync('git', ['init', '-q', repo]);
   const apps = [];
-  const open = () => apps[apps.push(new Sessions({ openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), send: () => {}, dataDir: dir })) - 1];
+  const open = () => {
+    const app = new Sessions({ openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), send: () => {}, dataDir: dir });
+    app.keepRunning(true); // or the PTY host would hide an agent that the app forgot to end
+    apps.push(app);
+    return app;
+  };
   const started = [];
   const start = async app => {
     const info = await app.create({ agentId: 'shell', command: '', folder: repo, isolate: false, shell });

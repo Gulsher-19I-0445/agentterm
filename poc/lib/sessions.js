@@ -339,6 +339,7 @@ class Sessions {
   #findHost;
   #hostPromise = null;
   #closing = false;
+  #keepsRunning = false; // whether programs run on when the app closes or crashes
   #isShown = false; // a window has the list of sessions
   #send;
   #worktrees;
@@ -368,6 +369,7 @@ class Sessions {
   }
 
   async #use(host) {
+    host.keepRunning(this.#keepsRunning);
     const ended = new Set();
     host.on('exit', id => ended.add(id));
     host.on('started', (id, pid) => this.#byId.get(id)?.started(pid));
@@ -390,6 +392,11 @@ class Sessions {
       if (this.#isShown) await this.#show(session);
     }
     return host;
+  }
+
+  keepRunning(value) {
+    this.#keepsRunning = value;
+    this.#hostPromise?.then(host => host.keepRunning(value)).catch(() => {}); // a host that failed to open runs nothing
   }
 
   #trackerDir(id) { return path.join(this.#trackers, id); }
@@ -530,6 +537,7 @@ class Sessions {
   closeAll() { return this.#stop(id => this.close(id)); }
 
   // Leaves running sessions to the PTY host, where the next start finds them. The app stops after this.
+  // Needs keepRunning(true), or the host ends them.
   detachAll() { return this.#stop((id, session) => (session.isRunning ? session.detach() : this.close(id))); }
 
   async #stop(leave) {

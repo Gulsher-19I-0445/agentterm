@@ -21,7 +21,7 @@ Record choices that would otherwise be questioned again.
 | 2026-12-24 | The markdown editor saves only when the user asks, and only UTF-8 files | Saving while typing would race with the agent, which edits the same file. Other encodings would be damaged |
 | 2026-12-24 | One usage record that cannot be read removes all figures of that session | The sum would be too low without saying so |
 | 2026-12-24 | A workspace is a repo or folder, not something the user names. A worktree session belongs to the repo it was made from | It needs no setup, and matches how sessions are started |
-| 2026-12-24 | Closing the window leaves agents running, without a question. Ending them is a command of its own | A5 asks for sessions that survive. The owner should confirm that no question is wanted |
+| 2026-12-24 | Agents end when the app closes or crashes. Keeping them running (A5) is a setting, off by default | The owner's decision: agents must not spend tokens unless the user asked for it |
 | 2026-12-24 | The PTY host keeps a parsed copy of each terminal and sends its screen, not the raw output | Raw output repeats the program's questions to the terminal, and the answers would arrive as typing |
 | 2026-12-24 | A program the PTY host runs is always listed, even if its folder can no longer be tracked | An agent nobody can see or stop is worse than one without a change list |
 | 2026-12-24 | Pull requests go through `gh`, and the title and description are made from the session's name, commits and files | `gh` already holds the user's login. No agent is asked to write the text, so it costs nothing and cannot fail |

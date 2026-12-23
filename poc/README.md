@@ -20,6 +20,7 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 - `lib/pull-request.js`: commits, pushes and opens a session's pull request, and follows its checks.
 - `lib/session-store.js`: remembers sessions in `sessions.json`, so they can be resumed.
 - `lib/prompt-line.js`: the prompt a user submits, read from their key presses. It names the session.
+- `lib/settings.js`: the user's settings, in `settings.json`.
 - `lib/presets.js`: launch presets, in `presets.json` in the app's data folder. The file can be edited by hand.
 - `lib/hook-server.js`, `lib/hook-setup.js`: receive agents' hook events on a loopback port, and install or remove the hooks.
 - `lib/agents/`: one adapter per agent.
@@ -30,12 +31,18 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 
 Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pastes, and right-click does whichever applies.
 
+## Settings
+Agents end when the app closes or crashes, so none keeps spending tokens unseen. Their sessions move to `Previous`, where they can be resumed.
+
+To let them run on, choose `Keep Agents Running When the App Closes` in the palette. The next start then shows them again, and `End All Sessions and Quit` ends them. While this is on, the status bar says `Agents outlive the app`. Click that to turn it off.
+
+The choice is `keepAgentsRunning` in `settings.json`, in the app's data folder.
+
 ## Known limits
 - Worktrees are never cleaned up automatically. Remove them with `git worktree remove`. One made for a WSL session is locked, so run `git worktree unlock` first.
-- Closing the window leaves its agents running. `End All Sessions and Quit` in the palette ends them.
-- Files changed in a shared folder while the app is closed are listed for every session there, because nothing saw who was active.
+- With agents kept running, files changed in a shared folder while the app is closed are listed for every session there, because nothing saw who was active.
 - Closing the window while an isolated session is still starting can leave its `agent/...` branch behind, usually with its worktree. No agent runs in it. Remove the branch with `git branch -D`, after its worktree if there is one.
-- If the PTY host takes more than 3 seconds to answer when the app starts, agents that ran on are not shown until you start a session.
+- If the PTY host takes more than 3 seconds to answer when the app starts, agents kept running are not shown until you start a session.
 - A resumed session lists only what changed since it was resumed.
 - Copilot CLI and Codex CLI conversations are matched by folder and time, so with two in one folder the wrong one can be resumed.
 - Pull requests need the GitHub CLI and a remote named `origin`. A session has one pull request. Later commits are pushed by the user or the agent.
