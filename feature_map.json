@@ -477,7 +477,7 @@
     },
     {
       "id": "G1", "title": "Windows-first shell support", "group": "platform",
-      "priority": "must", "effort": "S", "milestone": "M1", "status": "in_progress", "passes": false,
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "done", "passes": true,
       "summary": "PowerShell, pwsh, Git Bash and WSL shells per session, with correct paths.",
       "depends_on": [],
       "acceptance": [
@@ -485,7 +485,7 @@
         "Windows and WSL paths are converted where needed (worktrees, clickable paths)",
         "Copy and paste behave like Windows Terminal"
       ],
-      "notes": "Windows PowerShell, Git Bash and WSL are tested, including worktrees and paths. Missing: pwsh is supported but was not installed on the test machine. Isolated WSL worktrees need the repo on the same drive as the app's data folder. Repos stored inside WSL can only be opened without isolation, and their changes are polled every 3 seconds, so follow mode does not open files there. Correction to the catalog: Emdash and Orca now also ship Windows builds, so this is a requirement, not a differentiator."
+      "notes": "Windows PowerShell, PowerShell 7 (7.7.1, a portable copy), Git Bash and WSL are tested, including worktrees and paths. Isolated WSL worktrees need the repo on the same drive as the app's data folder. Repos stored inside WSL can only be opened without isolation, and their changes are polled every 3 seconds, so follow mode does not open files there. Correction to the catalog: Emdash and Orca now also ship Windows builds, so this is a requirement, not a differentiator."
     },
     {
       "id": "G2", "title": "Run agents over SSH or in WSL", "group": "platform",
