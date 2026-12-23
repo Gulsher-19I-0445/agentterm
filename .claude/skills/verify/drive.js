@@ -16,6 +16,7 @@ const USAGE = `node drive.js <command> [--run NAME]        NAME defaults to "def
   doctor                                   read-only: is this instance worth driving?
   session AGENT [--command C] [--isolate]  start a session through the New Agent Session dialog
   click SELECTOR [--text T] [--ctrl]       click the first visible match (containing T)
+  select SELECTOR [--text T]               triple-click the first visible match, which selects its paragraph
   click-term TEXT [--ctrl]                 click TEXT where it is shown in the active terminal
   fill SELECTOR VALUE                      replace an input's value by typing
   type TEXT [--enter]                      type into whatever has focus
@@ -110,11 +111,13 @@ function visibleText(page, target) {
 
 // ---------- mouse and keyboard ----------
 
-const mouse = (page, type, { x, y }, ctrl) => page.send('Input.dispatchMouseEvent', { type, x, y, modifiers: ctrl ? 2 : 0, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
+const mouse = (page, type, { x, y }, ctrl, clickCount = 1) => page.send('Input.dispatchMouseEvent', { type, x, y, modifiers: ctrl ? 2 : 0, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount }) });
 
-async function clickAt(page, point, ctrl) {
-  await mouse(page, 'mousePressed', point, ctrl);
-  await mouse(page, 'mouseReleased', point, ctrl);
+async function clickAt(page, point, ctrl, times = 1) {
+  for (let count = 1; count <= times; count++) {
+    await mouse(page, 'mousePressed', point, ctrl, count);
+    await mouse(page, 'mouseReleased', point, ctrl, count);
+  }
 }
 
 const locate = (page, selector, text) => evaluate(page, (selector, text) => {
@@ -129,7 +132,7 @@ const locate = (page, selector, text) => evaluate(page, (selector, text) => {
   return { ...point, row: row && centre(row), covered: hit && !target.contains(hit) && !hit.contains(target) ? hit.outerHTML.slice(0, 80) : null };
 }, selector, text);
 
-async function click(page, selector, { text, ctrl } = {}) {
+async function click(page, selector, { text, ctrl, times } = {}) {
   const what = `${selector}${text ? ` containing "${text}"` : ''}`;
   let problem = 'does not exist';
   const point = await until(async () => {
@@ -141,7 +144,7 @@ async function click(page, selector, { text, ctrl } = {}) {
     return null;
   }, 5000, what).catch(err => { throw new Error(`${err.message}: it ${problem}`); });
   await mouse(page, 'mouseMoved', point, ctrl);
-  await clickAt(page, point, ctrl);
+  await clickAt(page, point, ctrl, times);
 }
 
 async function clickTerminal(page, text, ctrl) {
@@ -312,6 +315,7 @@ async function stop(paths) {
 const IN_PAGE = {
   session: (page, [agent], options) => session(page, agent, options),
   click: (page, [selector], options) => click(page, selector, options),
+  select: (page, [selector], { text }) => click(page, selector, { text, times: 3 }),
   'click-term': (page, [text], { ctrl }) => clickTerminal(page, text, ctrl),
   fill: (page, [selector, value]) => fill(page, selector, value),
   type: async (page, [text], { enter }) => { await type(page, text); if (enter) await press(page, 'Enter'); },
@@ -328,7 +332,7 @@ const IN_PAGE = {
   evidence: (page, [name], _options, paths) => evidence(page, paths, name),
 };
 const WHOLE_RUN = { launch, doctor, stop };
-const ARITY = { session: 1, click: 1, 'click-term': 1, fill: 2, type: 1, press: 1, read: 1, wait: 2, evidence: 1, launch: 0, doctor: 0, stop: 0 };
+const ARITY = { session: 1, click: 1, select: 1, 'click-term': 1, fill: 2, type: 1, press: 1, read: 1, wait: 2, evidence: 1, launch: 0, doctor: 0, stop: 0 };
 
 function parse(argv) {
   const flags = new Set(['ctrl', 'enter', 'isolate']);

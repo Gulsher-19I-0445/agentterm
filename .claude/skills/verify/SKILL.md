@@ -52,6 +52,7 @@ Read-only. Run it first whenever something looks wrong. It checks that the proce
 | `drive type 'git status' --enter` | Type into whatever has focus |
 | `drive press Ctrl+Shift+N` | Send a shortcut |
 | `drive click '#outTabs .tab' --text plan.md` | Click the first visible match that contains the text |
+| `drive select '#mdBody p' --text 'More'` | Triple-click a paragraph, which selects it |
 | `drive click-term 'src/app.js' --ctrl` | Click text shown in the active terminal, and say whether it is a link |
 | `drive fill '#folderInput' 'C:\work'` | Replace an input's value |
 | `drive read '#changeList'` | Print visible text. `term` means the active terminal |

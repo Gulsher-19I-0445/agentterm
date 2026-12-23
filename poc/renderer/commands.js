@@ -27,6 +27,8 @@ const COMMANDS = [
   { id: 'preview', title: 'Open Preview', when: () => hasOtherView(active(), 'preview'), run: () => switchView('preview') },
   { id: 'diff', title: 'Open Changes', when: () => hasOtherView(active(), 'diff'), run: () => switchView('diff') },
   { id: 'inline', title: 'Toggle Inline or Side-by-Side Diff', when: () => sessionTab(active())?.view === 'diff', run: () => toggleInlineDiff() },
+  { id: 'comment', title: 'Comment on Selected Text', keys: 'Ctrl+Alt+M', when: () => comments.hasSelection(), run: () => comments.addToSelection() },
+  { id: 'sendComments', title: 'Send Comments to the Agent', when: () => comments.canSend(active()), run: () => comments.send() },
   { id: 'closeOutput', title: 'Close Output Tab', when: hasTab, run: () => closeOutput(active().activeTab) },
   { id: 'reveal', title: 'Reveal Output in File Explorer', when: hasTab, run: () => revealOutput() },
   { id: 'revealFolder', title: 'Reveal Session Folder in File Explorer', when: hasSession, run: () => api.reveal(active().info.cwd) },

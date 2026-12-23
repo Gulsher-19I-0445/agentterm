@@ -17,3 +17,4 @@ Record choices that would otherwise be questioned again.
 | 2026-12-24 | Resuming makes a new session and drops the old record | The old terminal may still be ending, and its exit must not be taken for the new one's |
 | 2026-12-24 | Hooks post to a loopback HTTP port with curl, at an address each session gets in AGENTTERM_HOOKS | curl starts fast and comes with Windows. Without the variable a hook does nothing, so agents outside AgentTerm are not affected |
 | 2026-12-24 | An Escape, Ctrl+C or answer to a prompt hands the status back to the heuristics | Agents send no event when they are interrupted, so the last one would stay forever |
+| 2026-12-24 | Comments are pasted into the terminal with bracketed paste, and joined into one line when the program has none | A pasted message arrives whole in every agent. Without bracketed paste each line break would send a separate message |

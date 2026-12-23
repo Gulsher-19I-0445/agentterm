@@ -249,7 +249,7 @@
     },
     {
       "id": "B5", "title": "Annotate a spec and send feedback", "group": "specs", "pain_point": "P2",
-      "priority": "must", "effort": "M", "milestone": "M2", "status": "todo", "passes": false,
+      "priority": "must", "effort": "M", "milestone": "M2", "status": "done", "passes": true,
       "summary": "Comment on parts of a plan and send numbered feedback to the agent.",
       "depends_on": ["B3"],
       "acceptance": [
@@ -257,7 +257,8 @@
         "Send writes the comments, each quoting its selected text, into the session's terminal as one message",
         "Comments sent once are marked as sent"
       ],
-      "inspiration": ["Plannotator"]
+      "inspiration": ["Plannotator"],
+      "notes": "Checked with the real Claude Code 2.1.357 and Copilot CLI 1.0.129 against a scripted model."
     },
     {
       "id": "B6", "title": "Plan version history", "group": "specs", "pain_point": "P2",

@@ -127,7 +127,7 @@ function showSession(info) {
 
   const ses = {
     info, term, fit, pane,
-    changes: [], othersChanges: [], plans: [], showOthers: false, openTabs: [], activeTab: null, status: 'idle',
+    changes: [], othersChanges: [], plans: [], comments: [], showOthers: false, openTabs: [], activeTab: null, status: 'idle',
   };
   state.sessions.set(info.id, ses);
   state.order.push(info.id);
@@ -373,6 +373,7 @@ function renderToolbar(s, tab) {
 
 async function renderOutputs() {
   const s = active();
+  comments.render();
   const tab = sessionTab(s);
   renderOutputTabs(s);
   renderToolbar(s, tab);
@@ -833,6 +834,7 @@ function wire() {
 
   quickPick.wire();
   hooksDialog.wire();
+  comments.wire();
   window.addEventListener('keydown', runShortcut, true);
 
   new ResizeObserver(() => panes.fit()).observe($('#termHost'));
