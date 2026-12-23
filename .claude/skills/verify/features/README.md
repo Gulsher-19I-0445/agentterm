@@ -36,6 +36,7 @@ Each file has an H1 and one paragraph, then four H2s in this order: `Sub-feature
 - [Markdown editor](markdown-editor.md): edit a document beside its live preview (B7).
 - [Comments](comments.md): comment on a document or a diff and send it to the agent (B5, D4).
 - [Agent hooks](hooks.md): let agents report their status and files (E2, A2, C1).
+- [Workspaces](workspaces.md): sessions grouped by project, each with its own layout (A7).
 - [Panes](panes.md): show up to four sessions at once (A4).
 - [Resume](resume.md): continue a closed session's conversation (A6).
 - [Command palette](command-palette.md): run any action from the keyboard (A9).

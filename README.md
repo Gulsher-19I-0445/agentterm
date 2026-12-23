@@ -29,6 +29,7 @@ AgentTerm is built around three problems with running several coding agents at o
 | Per-session changes (C1) | Works in worktree, shared-folder and non-git modes | Telling apart two sessions that write to one shared folder at the same moment, unless the agent has hooks and wrote with its own edit tool |
 | Hook setup (E2, M4) | Installs, removes and sets status and file ownership | Turn boundaries for C5 |
 | Windows shells (G1) | Done | |
+| Workspaces per project (A7, M2) | Done | |
 | Usage meter (E4, M2) | Done for Claude Code and Copilot CLI | |
 | Edit markdown in place (B7, M2) | Done | |
 | Comments on specs and diffs (B5, D4, M2) | Done | |

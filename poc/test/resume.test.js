@@ -40,7 +40,7 @@ test.describe('resume', { concurrency: 3 }, () => {
       assert.deepEqual(after.sessions.previous().map(p => [p.name, p.resumes]), [['My work', true]]);
       const info = await after.sessions.resume(old.id, shell);
       await until(() => after.text(info.id).includes(`resumed-${id}`), 'the agent to be told which conversation');
-      assert.deepEqual([info.name, info.root, info.folder, info.worktree], ['My work', old.root, old.folder, old.worktree]);
+      assert.deepEqual([info.name, info.root, info.folder, info.worktree, info.project], ['My work', old.root, old.folder, old.worktree, old.folder]);
       assert.deepEqual(after.sessions.previous(), []);
     });
   }

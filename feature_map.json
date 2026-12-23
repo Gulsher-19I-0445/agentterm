@@ -148,14 +148,15 @@
     },
     {
       "id": "A7", "title": "Workspaces per project", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "S", "milestone": "M2", "status": "todo", "passes": false,
+      "priority": "must", "effort": "S", "milestone": "M2", "status": "done", "passes": true,
       "summary": "Group sessions by project and switch projects without losing the layout.",
       "depends_on": ["A6"],
       "acceptance": [
         "Sessions are grouped under their repo or folder",
         "Switching workspace restores that workspace's layout and open outputs"
       ],
-      "inspiration": ["VS Code Agents window"]
+      "inspiration": ["VS Code Agents window"],
+      "notes": "A project's layout is kept while the app runs."
     },
     {
       "id": "A8", "title": "Agent launch presets", "group": "terminals", "pain_point": "P1",

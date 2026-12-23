@@ -251,6 +251,8 @@ body.no-outputs #outputs, body.no-outputs #sashRight { display: none; }
 .markdown-body hr { border: 0; border-top: 1px solid #444; }
 
 /* ---------- status bar ---------- */
+#sessionList .project { color: var(--fg-muted); font-size: 12px; }
+#sessionList .project.current { color: var(--fg); font-weight: 600; }
 #statusbar {
   height: 22px; flex: none; display: flex; justify-content: space-between; background: var(--bg);
   border-top: 1px solid var(--border); font-size: 12px; color: var(--fg-muted);

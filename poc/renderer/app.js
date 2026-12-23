@@ -130,7 +130,9 @@ function showSession(info) {
     changes: [], othersChanges: [], plans: [], comments: [], usage: new Map(), showOthers: false, openTabs: [], activeTab: null, status: 'idle',
   };
   state.sessions.set(info.id, ses);
-  state.order.push(info.id);
+  // Sessions of one project stay together.
+  const last = state.order.findLastIndex(id => state.sessions.get(id).info.project === info.project);
+  state.order.splice(last < 0 ? state.order.length : last + 1, 0, info.id);
 
   term.onData(d => api.write(info.id, d));
   terminalInput.attachClipboard(term, pane);
@@ -160,7 +162,7 @@ async function closeSession(id) {
   ses.pane.remove();
   state.sessions.delete(id);
   state.order = state.order.filter(x => x !== id);
-  const next = panes.remove(id);
+  const next = panes.remove(id, ses.info.project);
   activate(state.activeId === id ? next : state.activeId);
 }
 
@@ -209,7 +211,7 @@ function renderTitle() {
 function renderTermTabs() {
   panes.renderTitles();
   const host = $('#termTabs');
-  host.innerHTML = state.order.map(id => {
+  host.innerHTML = panes.idsIn(active()?.info.project).map(id => {
     const s = state.sessions.get(id);
     return `<div class="tab ${id === state.activeId ? 'active' : ''}" data-id="${id}" title="${esc(s.info.name)} — ${esc(s.info.command || 'shell')} — ${esc(s.info.cwd)}">
       ${sessionDot(s)} ${icon(s.info.agent.icon)} <span class="label">${esc(s.info.name)}</span>
@@ -232,20 +234,25 @@ function previousRows() {
     + (state.showPrevious ? rows.join('') : '');
 }
 
+const projects = () => [...new Set(state.order.map(id => state.sessions.get(id).info.project))];
+
 function togglePrevious() { state.showPrevious = !state.showPrevious; store.set('showPrevious', state.showPrevious); renderSessionList(); }
 
 function liveRows() {
   if (!state.sessions.size) return `<div class="placeholder">No agents running.<br><a data-act="new">Start an agent session</a></div>`;
-  return state.order.map(id => {
-    const s = state.sessions.get(id);
-    const where = s.info.branch ? `${icon('git-branch')} ${esc(s.info.branch)}` : esc(s.info.cwd);
-    const n = s.changes.length;
-    return `<div class="row session-row ${id === state.activeId ? 'selected' : ''}" data-id="${id}" title="${esc(s.info.name)} — double-click to rename">
-      ${sessionDot(s)}
-      <div class="info"><span class="label">${esc(s.info.name)} <span class="state ${s.status}">${SESSION_STATUS[s.status].label}</span></span>
-        <span class="sub"><span>${where}</span> · ${n} change${n === 1 ? '' : 's'}</span></div>
-      <div class="row-actions"><button class="icon-btn small" data-close="${id}" title="Close session">${icon('close')}</button></div></div>`;
-  }).join('');
+  return projects().map(project => `<div class="row project ${project === active()?.info.project ? 'current' : ''}" data-act="project:${esc(project)}" title="${esc(project)}">
+      ${icon('folder')}<span class="label">${esc(baseName(project))}</span></div>${panes.idsIn(project).map(sessionRow).join('')}`).join('');
+}
+
+function sessionRow(id) {
+  const s = state.sessions.get(id);
+  const where = s.info.branch ? `${icon('git-branch')} ${esc(s.info.branch)}` : esc(s.info.cwd);
+  const n = s.changes.length;
+  return `<div class="row session-row ${id === state.activeId ? 'selected' : ''}" data-id="${id}" title="${esc(s.info.name)} — double-click to rename">
+    ${sessionDot(s)}
+    <div class="info"><span class="label">${esc(s.info.name)} <span class="state ${s.status}">${SESSION_STATUS[s.status].label}</span></span>
+      <span class="sub"><span>${where}</span> · ${n} change${n === 1 ? '' : 's'}</span></div>
+    <div class="row-actions"><button class="icon-btn small" data-close="${id}" title="Close session">${icon('close')}</button></div></div>`;
 }
 
 function changeRow(c, view, selectedRel) {

@@ -50,6 +50,7 @@ function availableCommands() {
     ...state.order.map((id, i) => ({
       id: `session:${id}`, title: `Go to Session: ${state.sessions.get(id).info.name}`, keys: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => activate(id),
     })),
+    ...projects().map(p => ({ id: `project:${p}`, title: `Go to Project: ${baseName(p)}`, run: () => activate(panes.lastActive(p)) })),
     ...state.previous.flatMap(p => [
       { id: `resume:${p.id}`, title: `Resume Session: ${p.name}`, run: () => resumeSession(p.id) },
       { id: `forget:${p.id}`, title: `Remove from Previous Sessions: ${p.name}`, run: () => api.forgetSession(p.id) },

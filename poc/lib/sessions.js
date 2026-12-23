@@ -352,6 +352,8 @@ class Sessions {
 
     // Without isolation, a repo git will not open can still be tracked as a plain folder.
     const repo = await repoRoot(real).catch(err => { if (isolate) throw err; return null; });
+    // A resumed session may run in its worktree, but belongs to the project it was started in.
+    info.project = info.folder === folder ? repo ?? real : await repoRoot(info.folder).catch(() => null) ?? info.folder;
     const undo = [];
     try {
       if (repo) {
