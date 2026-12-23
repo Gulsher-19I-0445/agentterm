@@ -47,6 +47,8 @@ const state = {
   editing: null,         // the preset the dialog is editing, or null when it starts a session
   sessions: new Map(),   // id -> session ui state
   order: [],
+  previous: [],          // closed sessions that can be resumed or started again
+  showPrevious: store.get('showPrevious', true),
   activeId: null,
   dialogAgent: 'claude',
   diffInline: store.get('diffInline', false),
@@ -90,8 +92,20 @@ function languageFor(p) {
 async function startSession(opts) {
   const r = await api.createSession(opts);
   if (!r.ok) throw new Error(r.error);
-  const info = r.session;
+  return showSession(r.session);
+}
 
+async function resumeSession(id) {
+  state.previous = state.previous.filter(p => p.id !== id); // a second click must not start it twice
+  renderSessionList();
+  const r = await api.resumeSession(id);
+  if (r.ok) return showSession(r.session);
+  window.alert(r.error);
+  state.previous = await api.previousSessions();
+  renderSessionList();
+}
+
+function showSession(info) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
   $('#termHost').append(pane);
@@ -130,8 +144,8 @@ async function startSession(opts) {
   fitActive();
   term.focus();
 
-  const recent = store.get('recentFolders', []).filter(f => f !== opts.folder);
-  store.set('recentFolders', [opts.folder, ...recent].slice(0, 6));
+  const recent = store.get('recentFolders', []).filter(f => f !== info.folder);
+  store.set('recentFolders', [info.folder, ...recent].slice(0, 6));
   return ses;
 }
 
@@ -206,12 +220,25 @@ function renderTermTabs() {
 }
 
 function renderSessionList() {
-  const host = $('#sessionList');
-  if (!state.sessions.size) {
-    host.innerHTML = `<div class="placeholder">No agents running.<br><a data-act="new">Start an agent session</a></div>`;
-    return;
-  }
-  host.innerHTML = state.order.map(id => {
+  $('#sessionList').innerHTML = liveRows() + previousRows();
+}
+
+function previousRows() {
+  if (!state.previous.length) return '';
+  const rows = state.previous.map(p => `<div class="row session-row" data-act="resume:${p.id}" title="${p.resumes ? 'Resume this conversation' : 'Start again in the same folder'} — ${esc(p.folder)}">
+      ${icon(p.agent.icon)}
+      <div class="info"><span class="label">${esc(p.name)}</span>
+        <span class="sub">${esc(p.agent.name)} · ${esc(baseName(p.folder))} · ${new Date(p.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></div>
+      <div class="row-actions"><button class="icon-btn small" data-act="forget:${p.id}" title="Remove from this list">${icon('close')}</button></div></div>`);
+  return `<div class="row others" data-act="previousSessions">${icon(state.showPrevious ? 'chevron-down' : 'chevron-right')}<span class="label muted">Previous (${rows.length})</span></div>`
+    + (state.showPrevious ? rows.join('') : '');
+}
+
+function togglePrevious() { state.showPrevious = !state.showPrevious; store.set('showPrevious', state.showPrevious); renderSessionList(); }
+
+function liveRows() {
+  if (!state.sessions.size) return `<div class="placeholder">No agents running.<br><a data-act="new">Start an agent session</a></div>`;
+  return state.order.map(id => {
     const s = state.sessions.get(id);
     const where = s.info.branch ? `${icon('git-branch')} ${esc(s.info.branch)}` : esc(s.info.cwd);
     const n = s.changes.length;
@@ -524,6 +551,8 @@ api.on('session:status', ({ id, status }) => {
   if (id === state.activeId) renderStatus();
 });
 
+api.on('session:previous', previous => { state.previous = previous; renderSessionList(); });
+
 api.on('session:named', ({ id, name }) => {
   const s = state.sessions.get(id);
   if (!s) return;
@@ -835,6 +864,7 @@ async function init() {
   if (!state.shells.some(s => s.kind === state.shellKind)) state.shellKind = state.shells[0].kind;
   state.agents = await api.detectAgents(state.shellKind);
   state.dialogAgent = (state.agents.find(a => a.installed && a.bin) || state.agents[0]).id;
+  state.previous = await api.previousSessions();
   await loadPresets();
   renderAll();
 }

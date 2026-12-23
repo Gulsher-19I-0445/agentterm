@@ -27,13 +27,12 @@ Preconditions: baseline.
 - **Cancel.** `drive press Escape`. `drive read '#newSessionDialog'` prints `(nothing visible)`.
 - **Choose a shell.** `drive press Ctrl+Shift+N`, `drive click '#agentPicker [data-agent="shell"]'`, `drive click '#shellInput'`, `drive type Git`, `drive press Enter`. `drive wait '#shellInput' '^Git Bash$'` matches.
 - **Start in Git Bash.** `drive click '#isolateInput'`, `drive click '#startBtn'`, then `drive wait term '\$ *$'`. `drive wait '#sessionList .selected' 'main · 0 changes'` matches.
-- **Start in PowerShell.** `drive press Ctrl+Shift+N`, `drive click '#shellInput'`, `drive type Windows`, `drive press Enter`, `drive wait '#shellInput' 'Windows PowerShell'`, `drive click '#startBtn'`, then `drive wait term '>$'`. `drive wait '#sessionList .selected' '^Shell 2'` matches.
+- **Start in PowerShell.** `drive press Ctrl+Shift+N`, `drive click '#shellInput'`, `drive type Windows`, `drive press Enter`, `drive wait '#shellInput' 'Windows PowerShell'`, `drive click '#startBtn'`, then `drive wait term '>$'`. `drive wait '#sessionList .selected' '^main 2'` matches.
 - **Working.** `drive type '1..12 | % { "tick $_"; sleep -m 200 }' --enter`, then `drive wait '#sessionList .selected' Working --timeout 2000`. It must match within 2 seconds, then `drive wait '#sessionList .selected' Idle`.
 - **Needs you.** `drive type '$x = Read-Host "Overwrite? [y/n]"' --enter`, then `drive wait '#sessionList .selected' 'Needs you'`. Save the proof with `drive evidence needs-you`. Answer with `drive type y --enter`, then `drive wait '#sessionList .selected' Idle`.
-- **Switch.** `drive press Ctrl+PageUp`, then `drive wait '#sessionList .selected' '^Shell (Idle|Working)'`. Go back with `drive click '#termTabs .tab' --text 'Shell 2'`, then `drive wait '#sessionList .selected' '^Shell 2'`.
+- **Switch.** `drive press Ctrl+PageUp`, then `drive wait '#sessionList .selected' '^main (Idle|Working)'`. Go back with `drive click '#termTabs .tab' --text 'main 2'`, then `drive wait '#sessionList .selected' '^main 2'`.
 - **Exit with an error.** `drive type 'exit 3' --enter`, then `drive wait '#sessionList .selected' Error`. `drive wait term 'exited with code 3'` matches.
-- **Close.** `drive click '#sessionList .selected [data-close]'`, then `drive wait '#sessionList' '^Shell (Idle|Working)'`. `drive read '#sessionList'` no longer lists `Shell 2`. Finish with `drive evidence one-left`.
-
+- **Close.** `drive click '#sessionList .selected [data-close]'`, then `drive wait '#sessionList' '^main (Idle|Working)'`. `drive read '#sessionList'` no longer lists `main 2`. Finish with `drive evidence one-left`.
 - **Name from a prompt.** `drive session custom --command "node -e \"process.stdin.on('data',()=>{});console.log('up')\""`, `drive wait term '^up'`, `drive type 'Add dark mode' --enter`. `drive wait '#sessionList .selected' 'Add dark mode'` matches.
 - **Rename.** `drive press Ctrl+Shift+P`, `drive type rename`, `drive press Enter`, `drive type 'Dev server'`, `drive press Enter`. `drive wait '#sessionList .selected' 'Dev server'` matches.
 

@@ -32,6 +32,7 @@ Each file has an H1 and one paragraph, then four H2s in this order: `Sub-feature
 ## Features
 
 - [Sessions](sessions.md): start, watch, switch and close agent sessions (A1, A2, G1).
+- [Resume](resume.md): continue a closed session's conversation (A6).
 - [Command palette](command-palette.md): run any action from the keyboard (A9).
 - [Launch presets](launch-presets.md): save a way of starting an agent and launch it in two keystrokes (A8).
 - [Changes](changes.md): what this session changed, and what others did (C1).

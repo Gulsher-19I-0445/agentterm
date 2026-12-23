@@ -5,12 +5,13 @@ const { JsonLines } = require('../jsonl');
 const { menuPrompt } = require('./prompts');
 
 const MENU = { hint: /\b(enter to (confirm|select)|esc to cancel|cancel with esc)\b/i, question: /\b(Do you want to|Do you trust|Confirm folder trust)\b/i };
+const PICKS_CONVERSATION = /\s(--continue|(--resume|-r|--session-id)([= ][\w-]+)?)(?=\s|$)/g;
 const MAX_FILES = 200;
 const LAUNCHES = new Set(['session.start', 'session.resume']);
 
 // Copilot keeps session-state/<conversation>/ with plan.md, files/ and events.jsonl, which records the folder
 // each time the conversation is started or resumed. It does not record a process id.
-function planSource({ home, vars, toNative }) {
+function records({ home, vars, toNative }) {
   const dir = path.join(vars.COPILOT_HOME ? toNative(vars.COPILOT_HOME) : path.join(home, '.copilot'), 'session-state');
   const logs = new Map(); // conversation -> { events, cwd, startedAt }
 
@@ -25,7 +26,7 @@ function planSource({ home, vars, toNative }) {
       log.startedAt = Date.parse(timestamp) || log.startedAt;
       if (typeof data?.context?.cwd === 'string') log.cwd = toNative(data.context.cwd);
     }
-    return log.cwd && { id, pid: null, cwd: log.cwd, startedAt: log.startedAt };
+    return log.cwd && { id, conversation: id, pid: null, cwd: log.cwd, startedAt: log.startedAt };
   }
 
   async function filesIn(folder) {
@@ -46,5 +47,6 @@ function planSource({ home, vars, toNative }) {
 module.exports = {
   id: 'copilot', name: 'Copilot CLI', command: 'copilot', bin: 'copilot', icon: 'copilot',
   isPrompt: lines => menuPrompt(lines, MENU),
-  planSource,
+  resume: (command, conversation) => `${command.replace(PICKS_CONVERSATION, '')} --resume=${conversation}`,
+  records,
 };

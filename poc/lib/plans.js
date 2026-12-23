@@ -1,6 +1,7 @@
-// Finds the plans agents write in their own folders and gives each to the session whose agent wrote it.
-// An agent's adapter supplies a planSource: runs(since) lists the conversations it has open, as
-// { id, pid, cwd, startedAt }, and files(run) lists the plan files of one of them.
+// Finds the conversations and plans agents keep in their own folders, and the session each belongs to.
+// An agent's adapter supplies its records: runs(since) lists the conversations it has open, as
+// { id, conversation, pid, cwd, startedAt }, and files(run) lists the plan files of one of them.
+// canResume(run) is there when a conversation cannot be resumed from the start.
 
 const fsp = require('fs').promises;
 const path = require('path');
@@ -42,16 +43,21 @@ class PlanFolder {
 
   constructor(agent, home, sessions) {
     this.#agentId = agent.id;
-    this.#source = agent.planSource(home);
+    this.#source = agent.records(home);
     this.#tracesProcesses = home.tracesProcesses;
     this.#sessions = sessions;
   }
 
-  // Map of session id -> plan files.
-  async plans() {
+  // Map of session id -> { files, conversation }, with the conversation it had last.
+  async read() {
     await this.#linkNewRuns();
-    const found = new Map(this.#sessions().map(s => [s.id, []]));
-    for (const { run, sessionId } of this.#links.values()) found.get(sessionId)?.push(...await this.#source.files(run));
+    const found = new Map(this.#sessions().map(s => [s.id, { files: [], conversation: null }]));
+    for (const { run, sessionId } of this.#links.values()) {
+      const session = found.get(sessionId);
+      if (!session) continue;
+      session.files.push(...await this.#source.files(run));
+      if (await this.#source.canResume?.(run) ?? true) session.conversation = run.conversation;
+    }
     return found;
   }
 
@@ -63,6 +69,7 @@ class PlanFolder {
     const parentOf = traced ? await parents(this.#sessions().map(s => s.shell)) : null;
     // Sessions are listed again here: one may have opened since, and a run is only matched once.
     for (const run of runs.sort((a, b) => a.startedAt - b.startedAt)) {
+      this.#links.delete(run.id); // keeps the links in the order the runs started
       this.#links.set(run.id, { run, sessionId: this.#ownerOf(run, parentOf)?.id ?? null });
     }
   }
@@ -80,6 +87,7 @@ class PlanFolder {
 class Plans {
   #sessions;
   #publish;
+  #conversed;
   #watched = new Set(); // home keys
   #seen = new Map(); // session id -> Map of agent id -> Map of file -> fingerprint
   #timers = new Set();
@@ -87,9 +95,11 @@ class Plans {
 
   // sessions() lists { id, agentId, cwd, root, startedAt, lastInput, pid, shell }.
   // publish(id, { files, touched }) runs whenever a session's plans change.
-  constructor({ sessions, publish }) {
+  // conversed(id, { agent, id }) runs at every check for a session with a conversation.
+  constructor({ sessions, publish, conversed }) {
     this.#sessions = sessions;
     this.#publish = publish;
+    this.#conversed = conversed;
   }
 
   // Each agent has its own loop, so one that is slow or failing does not hold up the others.
@@ -100,11 +110,15 @@ class Plans {
     const sessions = () => this.#sessions().filter(s => homeKey(s.shell) === key);
     let home = null;
     const findHome = () => (home ??= agentHome(shell).catch(err => { home = null; throw err; }));
-    for (const agent of AGENTS.filter(a => a.planSource)) {
+    for (const agent of AGENTS.filter(a => a.records)) {
       let folder = null;
       this.#repeat(async () => {
         folder ??= new PlanFolder(agent, await findHome(), sessions);
-        if (sessions().length) for (const [id, files] of await folder.plans()) await this.#report(id, agent.id, files);
+        if (!sessions().length) return;
+        for (const [id, { files, conversation }] of await folder.read()) {
+          if (conversation) this.#conversed(id, { agent: agent.id, id: conversation });
+          await this.#report(id, agent.id, files);
+        }
       }, `${agent.name} plans`);
     }
   }

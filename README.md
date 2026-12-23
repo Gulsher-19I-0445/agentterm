@@ -2,7 +2,7 @@
 
 A terminal-first desktop workspace for running any CLI coding agent, with plans, specs, diffs and artifacts visible without leaving the app.
 
-> **Status: early build.** Eight M1 features are done and two are in progress. See [Current state](#current-state).
+> **Status: early build.** Nine M1 features are done and two are in progress. See [Current state](#current-state).
 
 ## Why
 
@@ -20,6 +20,7 @@ AgentTerm is built around three problems with running several coding agents at o
 | Clickable paths (B2) | Done | |
 | Markdown preview (B3) | Done | |
 | Command palette and hotkeys (A9) | Done | |
+| Resume conversations (A6) | Done | |
 | Launch presets (A8) | Done | |
 | Auto-named sessions (A10) | Done | |
 | "Needs you" detection (A2) | Works from notifications, progress and prompts on screen | Hook events (needs E2), a check against the real Copilot CLI |

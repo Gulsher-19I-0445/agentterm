@@ -96,7 +96,7 @@ async function detectShells() {
 const launchSpec = (shell, command, cwd) => available[shell.kind].launch(shell, command, cwd);
 const installedBins = (shell, bins) => available[shell.kind].installed(shell, bins);
 
-const HOME_VARS = ['CLAUDE_CONFIG_DIR', 'COPILOT_HOME'];
+const HOME_VARS = ['CLAUDE_CONFIG_DIR', 'COPILOT_HOME', 'CODEX_HOME'];
 
 // Where agents started from this shell keep their own files. Process ids inside WSL are not Windows ones.
 async function agentHome({ kind, file, distro }) {

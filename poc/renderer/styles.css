@@ -91,7 +91,7 @@ body.no-sidebar #sidebar, body.no-sidebar #sashLeft { display: none; }
 .sb-actions { margin-left: auto; display: none; }
 .sb-section:hover .sb-actions { display: flex; }
 .sb-body { overflow: auto; min-height: 0; }
-#sessionList { max-height: 220px; }
+#sessionList { max-height: 40vh; }
 #artifactList { max-height: 200px; }
 .badge {
   margin-left: 6px; background: var(--badge-bg); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 10px; line-height: 16px; font-weight: 500;

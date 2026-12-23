@@ -82,7 +82,7 @@ async function runScenario(scenario, shell) {
   fs.mkdirSync(dir);
   execFileSync('git', ['init', '-q', repo]);
   const apps = [];
-  const open = () => apps[apps.push(new Sessions({ openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), send: () => {}, worktreesDir: path.join(dir, 'worktrees') })) - 1];
+  const open = () => apps[apps.push(new Sessions({ openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), send: () => {}, dataDir: dir })) - 1];
   const started = [];
   const start = async app => {
     const info = await app.create({ agentId: 'shell', command: '', folder: repo, isolate: false, shell });

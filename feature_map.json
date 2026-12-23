@@ -134,7 +134,7 @@
     },
     {
       "id": "A6", "title": "Resume conversations", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "S", "milestone": "M1", "status": "todo", "passes": false,
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "done", "passes": true,
       "summary": "Reopen previous sessions using each agent's own resume command.",
       "depends_on": [],
       "acceptance": [
@@ -142,7 +142,8 @@
         "Copilot CLI, Claude Code and Codex sessions can be resumed from the session list",
         "Agents without resume support relaunch fresh in the same folder"
       ],
-      "inspiration": ["Copilot CLI --resume", "claude --resume", "codex resume"]
+      "inspiration": ["Copilot CLI --resume", "claude --resume", "codex resume"],
+      "notes": "Sessions are kept in sessions.json in the app's data folder and listed under Previous. Checked end to end with the real Codex CLI 0.180.0 and a provider that never answers. Claude Code 2.1.355 and Copilot CLI 1.0.129 were checked against their --help and the files they write, with fake-agent.js standing in for the program, because a real run would use the owner's account. A resumed session tracks changes from the moment it is resumed."
     },
     {
       "id": "A7", "title": "Workspaces per project", "group": "terminals", "pain_point": "P1",

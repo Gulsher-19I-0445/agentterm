@@ -22,7 +22,7 @@ function open(t) {
   const dir = tempDir(t, 'data');
   const latest = new Map(); // session id -> last session:plans event
   const sessions = new Sessions({
-    openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), worktreesDir: path.join(dir, 'worktrees'),
+    openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), dataDir: dir,
     send: (channel, event) => { if (channel === 'session:plans') latest.set(event.id, event); },
   });
   cleanup(t, () => sessions.closeAll());
@@ -122,11 +122,11 @@ test.describe('plans', { concurrency: 4 }, () => {
   });
 
   test('a plan path on a network share is never opened', async t => {
-    const { planSource } = require('../lib/agents/claude');
+    const { records } = require('../lib/agents/claude');
     const home = tempDir(t);
     const entry = planFilePath => `${JSON.stringify({ attachment: { planFilePath } })}\n`;
     write(home, '.claude/projects/p/c.jsonl', entry('\\\\server\\share\\x.md') + entry('//server/share/x.md') + entry('C:\\plans\\x.md'));
-    assert.deepEqual(await planSource({ home, vars: {}, toNative: p => p }).files({ conversation: 'c' }), ['C:\\plans\\x.md']);
+    assert.deepEqual(await records({ home, vars: {}, toNative: p => p }).files({ conversation: 'c' }), ['C:\\plans\\x.md']);
   });
 
   test('unreadable agent files are ignored', async t => {

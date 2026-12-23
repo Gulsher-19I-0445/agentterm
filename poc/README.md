@@ -16,7 +16,8 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 - `lib/status.js`: works out Working, Needs you, Idle, Exited or Error from the terminal stream.
 - `lib/changes.js`: what changed since the session started.
 - `lib/shells.js`, `lib/paths.js`, `lib/links.js`: shells, path conversion and clickable paths.
-- `lib/plans.js`: finds plans that agents write in their own folders and links each to its session.
+- `lib/plans.js`: finds the conversations and plans agents keep in their own folders and links each to its session.
+- `lib/session-store.js`: remembers sessions in `sessions.json`, so they can be resumed.
 - `lib/prompt-line.js`: the prompt a user submits, read from their key presses. It names the session.
 - `lib/presets.js`: launch presets, in `presets.json` in the app's data folder. The file can be edited by hand.
 - `lib/agents/`: one adapter per agent.
@@ -32,6 +33,8 @@ Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pa
 - Closing the window ends its sessions (until A5).
 - Closing the window while an isolated session is still starting can leave its `agent/...` branch behind, usually with its worktree. No agent runs in it. Remove the branch with `git branch -D`, after its worktree if there is one.
 - If the app crashes and the PTY host then takes more than 3 seconds to answer at the next start, agents from before the crash keep running and are not shown. They end the next time the app connects to that host, for example when it is restarted.
+- A resumed session lists only what changed since it was resumed.
+- Copilot CLI and Codex CLI conversations are matched by folder and time, so with two in one folder the wrong one can be resumed.
 - UTF-16 text files show as "Binary file changed" instead of a diff. Windows PowerShell 5.1 writes UTF-16 when output is redirected with `>`.
 - Outside git, only the first 5000 files are tracked.
 - Copilot CLI, and any agent inside WSL, is not matched by process id yet. Its plans go to the session in the same folder that started before it. An agent run in another terminal in that folder can be mistaken for ours.

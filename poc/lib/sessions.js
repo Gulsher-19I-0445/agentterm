@@ -3,14 +3,16 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { isDeepStrictEqual } = require('util');
 const { pathToFileURL, fileURLToPath } = require('url');
-const { findAgent, isWaiting } = require('./agents');
+const { canResume, findAgent, isWaiting, resumeCommand } = require('./agents');
 const { trackGit, trackSnapshot, Ownership, readVersion, isIgnored, toPosix } = require('./changes');
 const { addWorktree, currentBranch, discardWorktree, hasCommits, repoRoot } = require('./git');
 const { findLinks, resolveFile } = require('./links');
 const { isInside, oneWslName } = require('./paths');
 const { Plans } = require('./plans');
 const { PromptLine, nameFromPrompt } = require('./prompt-line');
+const { SessionStore } = require('./session-store');
 const { launchSpec } = require('./shells');
 const { StatusTracker } = require('./status');
 
@@ -33,6 +35,7 @@ class Session {
   #host;
   #send;
   #peers;
+  #remember;
   #tracker;
   #status;
   #ownership = new Ownership();
@@ -50,8 +53,9 @@ class Session {
   #lastInput = 0;
   #promptLine = new PromptLine();
 
-  constructor({ info, tracker, host, send, peers }) {
+  constructor({ info, tracker, host, send, peers, remember }) {
     this.info = info;
+    this.#remember = remember;
     this.#tracker = tracker;
     this.#host = host;
     this.#send = send;
@@ -67,8 +71,8 @@ class Session {
     });
   }
 
-  async start({ shell, env }) {
-    const { id, command, cwd, root } = this.info;
+  async start({ shell, command, env }) {
+    const { id, cwd, root } = this.info;
     this.#watch(root);
     this.#shell = shell;
     this.#startedAt = Date.now();
@@ -101,6 +105,12 @@ class Session {
     this.#send('session:plans', { id: this.info.id, plans: refs(files), touched: refs(touched) });
   }
 
+  conversed(conversation) {
+    if (isDeepStrictEqual(this.info.conversation, conversation)) return;
+    this.info.conversation = conversation;
+    this.#remember(this.info);
+  }
+
   output(data) {
     this.#status.output(data);
     this.#send('pty:data', { id: this.info.id, data });
@@ -115,6 +125,7 @@ class Session {
   rename(name) {
     this.info.name = name;
     this.info.named = true;
+    this.#remember(this.info);
     this.#send('session:named', { id: this.info.id, name });
   }
 
@@ -221,16 +232,19 @@ class Sessions {
   #closing = false;
   #send;
   #worktrees;
+  #store;
   #plans = new Plans({
     sessions: () => [...this.#byId.values()].map(session => session.launch).filter(Boolean),
     publish: (id, plans) => this.#byId.get(id)?.plans(plans),
+    conversed: (id, conversation) => this.#byId.get(id)?.conversed(conversation),
   });
 
-  constructor({ openHost, findHost, send, worktreesDir }) {
+  constructor({ openHost, findHost, send, dataDir }) {
     this.#openHost = openHost;
     this.#findHost = findHost;
     this.#send = send;
-    this.#worktrees = worktreesDir;
+    this.#worktrees = path.join(dataDir, 'worktrees');
+    this.#store = new SessionStore(path.join(dataDir, 'sessions.json'));
   }
 
   #host() {
@@ -257,14 +271,42 @@ class Sessions {
     if (host) this.#hostPromise = Promise.resolve(this.#use(host));
   }
 
-  async create({ agentId, command, folder, isolate, shell }) {
+  // Sessions that are no longer open, newest first.
+  previous() {
+    return this.#store.list().filter(r => !this.#byId.has(r.id)).map(({ id, name, agent, folder, startedAt, conversation }) =>
+      ({ id, name, agent, folder, startedAt, resumes: canResume(conversation) }));
+  }
+
+  #publishPrevious() { this.#send('session:previous', this.previous()); }
+
+  record(id) { return this.#store.get(id); }
+
+  forget(id) {
+    this.#store.remove(id);
+    this.#publishPrevious();
+  }
+
+  // Continues a closed session's conversation, or starts its agent again when the agent cannot do that.
+  async resume(id, shell) {
+    const record = this.#store.get(id);
+    if (!record || this.#byId.has(id)) throw new Error('This session is no longer in the list');
+    const { agent, command, cwd, conversation } = record;
+    const launch = canResume(conversation) ? resumeCommand(record, conversation) : command;
+    const info = await this.create({ agentId: agent.id, command, folder: cwd, isolate: false, shell }, { record, launch });
+    this.forget(id);
+    return info;
+  }
+
+  async create({ agentId, command, folder, isolate, shell }, { record, launch = command } = {}) {
     if (!folder || !fs.existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
     const { id: agent, name, icon } = findAgent(agentId, command);
     const real = oneWslName(fs.realpathSync.native(folder)); // short names and links would not match git's paths
     const info = {
       id: crypto.randomUUID(), agent: { id: agent, name, icon }, command, shell,
       folder, root: real, cwd: real, name: '', named: false, mode: 'snapshot', branch: null, worktree: null, truncated: false,
+      conversation: null, startedAt: Date.now(),
     };
+    if (record) for (const kept of ['name', 'named', 'folder', 'worktree', 'conversation']) info[kept] = record[kept];
 
     // Without isolation, a repo git will not open can still be tracked as a plain folder.
     const repo = await repoRoot(real).catch(err => { if (isolate) throw err; return null; });
@@ -291,13 +333,14 @@ class Sessions {
       const host = await this.#host();
       // closeAll has already listed the sessions to close. Nothing may be awaited between this and the spawn.
       if (this.#closing) throw new Error('AgentTerm is closing');
-      info.name = firstName(info, new Set([...this.#byId.values()].map(s => s.info.name)));
-      const session = new Session({ info, tracker, host, send: this.#send, peers: () => [...this.#byId.values()] });
+      info.name ||= firstName(info, new Set([...this.#byId.values()].map(s => s.info.name)));
+      const session = new Session({ info, tracker, host, send: this.#send, peers: () => [...this.#byId.values()], remember: i => this.#store.save(i) });
       this.#byId.set(info.id, session);
       undo.push(() => this.close(info.id));
       const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
       delete env.ELECTRON_RUN_AS_NODE;
-      await session.start({ shell, env });
+      await session.start({ shell, command: launch, env });
+      this.#store.save(info);
       this.#plans.watch(shell);
       return info;
     } catch (err) {
@@ -312,6 +355,7 @@ class Sessions {
     const session = this.#byId.get(id);
     this.#byId.delete(id);
     await session?.dispose();
+    this.#publishPrevious();
   }
 
   async closeAll() {

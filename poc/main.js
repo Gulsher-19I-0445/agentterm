@@ -22,7 +22,7 @@ const sessions = new Sessions({
   openHost: () => PtyHost.open(app.getPath('userData')),
   findHost: () => PtyHost.find(app.getPath('userData')),
   send,
-  worktreesDir: path.join(app.getPath('userData'), 'worktrees'),
+  dataDir: app.getPath('userData'),
 });
 
 const presets = new Presets(path.join(app.getPath('userData'), 'presets.json'));
@@ -68,6 +68,10 @@ ipcMain.handle('presets:remove', (_e, name) => attempt(() => presets.remove(name
 ipcMain.handle('session:create', (_e, { shellKind, ...opts }) =>
   attempt(async () => ({ session: await sessions.create({ ...opts, shell: await findShell(shellKind) }) })));
 
+ipcMain.handle('session:previous', () => sessions.previous());
+ipcMain.handle('session:resume', (_e, id) =>
+  attempt(async () => ({ session: await sessions.resume(id, await findShell(sessions.record(id)?.shell.kind)) })));
+ipcMain.handle('session:forget', (_e, id) => sessions.forget(id));
 ipcMain.handle('session:kill', (_e, id) => sessions.close(id));
 ipcMain.handle('session:rename', (_e, { id, name }) => sessions.get(id)?.rename(name));
 ipcMain.handle('session:refresh', (_e, id) => sessions.get(id)?.refresh());

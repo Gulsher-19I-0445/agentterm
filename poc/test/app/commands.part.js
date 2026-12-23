@@ -16,7 +16,7 @@ runPart(async () => {
   await until(() => b.activeTab === 'notes.md');
   // Buttons inside the dialog belong to it, and a close button names one session or tab.
   const buttons = () => [...document.querySelectorAll('button')].filter(el => !el.closest('#modalBackdrop'));
-  const known = el => el.dataset.close || el.dataset.closeOut || COMMANDS.some(c => c.id === el.dataset.act);
+  const known = el => el.dataset.close || el.dataset.closeOut || [...COMMANDS, ...availableCommands()].some(c => c.id === el.dataset.act);
   const preview = buttons();
   runCommand('diff');
   const all = [...preview, ...buttons()];

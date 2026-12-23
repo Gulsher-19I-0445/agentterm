@@ -32,7 +32,7 @@ function runPart(file, shots) {
   const script = path.join(base, 'script.js');
   fs.writeFileSync(script, `(async () => {\nconst REPO = ${JSON.stringify(repo)};\nconst FAKE_AGENT = ${JSON.stringify(path.join(__dirname, '..', 'fake-agent.js'))};\n${read('helpers.js')}\nawait ${read(file)}\n})()`);
   const env = { ...process.env, POC_DEBUG: '1', POC_SCRIPT: script, POC_SCREENSHOT: path.join(shots || base, `${name}.png`),
-    CLAUDE_CONFIG_DIR: path.join(base, 'claude'), COPILOT_HOME: path.join(base, 'copilot') }; // not the user's own agents
+    CLAUDE_CONFIG_DIR: path.join(base, 'claude'), COPILOT_HOME: path.join(base, 'copilot'), CODEX_HOME: path.join(base, 'codex') }; // not the user's own agents
   const child = spawn(require('electron'), ['-r', path.join(__dirname, 'no-browser.js'), path.join(__dirname, '..', '..'), `--user-data-dir=${path.join(base, 'profile')}`, ...UNTHROTTLED], { env });
   let output = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', d => { output += d; });

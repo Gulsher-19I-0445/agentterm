@@ -42,7 +42,7 @@ function runPaths(name) {
   if (!/^[\w-]+$/.test(name)) throw new Error('A run name may only hold letters, digits, _ and -');
   const base = path.join(fs.realpathSync.native(os.tmpdir()), 'agentterm-verify', name);
   const scratch = path.join(base, 'scratch');
-  return { base, scratch, evidence: path.join(base, 'evidence'), state: path.join(scratch, 'run.json'), profile: path.join(scratch, 'profile'), repo: path.join(scratch, 'demo repo'), claude: path.join(scratch, 'claude'), copilot: path.join(scratch, 'copilot') };
+  return { base, scratch, evidence: path.join(base, 'evidence'), state: path.join(scratch, 'run.json'), profile: path.join(scratch, 'profile'), repo: path.join(scratch, 'demo repo'), claude: path.join(scratch, 'claude'), copilot: path.join(scratch, 'copilot'), codex: path.join(scratch, 'codex') };
 }
 
 function makeRepo(repo) {
@@ -220,7 +220,7 @@ async function launch(paths) {
   fs.mkdirSync(paths.scratch, { recursive: true });
   fs.mkdirSync(paths.evidence, { recursive: true });
   makeRepo(paths.repo);
-  const env = { ...process.env, POC_DEBUG: '1', CLAUDE_CONFIG_DIR: paths.claude, COPILOT_HOME: paths.copilot }; // not the user's own agents
+  const env = { ...process.env, POC_DEBUG: '1', CLAUDE_CONFIG_DIR: paths.claude, COPILOT_HOME: paths.copilot, CODEX_HOME: paths.codex }; // not the user's own agents
   for (const name of ['ELECTRON_RUN_AS_NODE', 'POC_SCRIPT', 'POC_SCREENSHOT']) delete env[name];
   const log = fs.openSync(path.join(paths.evidence, 'app.log'), 'a');
   const child = spawn(require(path.join(POC, 'node_modules', 'electron')), [

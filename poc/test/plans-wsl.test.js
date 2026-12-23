@@ -20,7 +20,7 @@ test("a Copilot plan inside WSL reaches its session", async t => {
   const dir = tempDir(t, 'data');
   const plans = [];
   const sessions = new Sessions({
-    openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), worktreesDir: path.join(dir, 'worktrees'),
+    openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), dataDir: dir,
     send: (channel, event) => { if (channel === 'session:plans') plans.push(...event.plans); },
   });
   cleanup(t, () => sessions.closeAll());

@@ -6,11 +6,13 @@ const { menuPrompt } = require('./prompts');
 
 const MENU = { hint: /\b(enter to (confirm|select)|esc to cancel)\b/i, question: /\b(Do you want to|Would you like to|Trust this folder)\b/i };
 
+const PICKS_CONVERSATION = /\s(--continue|-c|(--resume|-r|--session-id)([= ][\w-]+)?)(?=\s|$)/g;
+
 const list = dir => fsp.readdir(dir).catch(() => []);
 
 // Claude Code keeps sessions/<pid>.json for each running process and names its plan file in the transcript,
 // projects/<folder>/<conversation>.jsonl. The name is the full path, so a custom plansDirectory needs no special case.
-function planSource({ home, vars, toNative }) {
+function records({ home, vars, toNative }) {
   const dir = vars.CLAUDE_CONFIG_DIR ? toNative(vars.CLAUDE_CONFIG_DIR) : path.join(home, '.claude');
   const transcripts = new Map(); // conversation -> { log, plans }
 
@@ -48,11 +50,13 @@ function planSource({ home, vars, toNative }) {
       }
       return [...found.plans];
     },
+    canResume: async ({ conversation }) => Boolean(await transcript(conversation)),
   };
 }
 
 module.exports = {
   id: 'claude', name: 'Claude Code', command: 'claude', bin: 'claude', icon: 'sparkle',
   isPrompt: lines => menuPrompt(lines, MENU),
-  planSource,
+  resume: (command, conversation) => `${command.replace(PICKS_CONVERSATION, '')} --resume ${conversation}`,
+  records,
 };

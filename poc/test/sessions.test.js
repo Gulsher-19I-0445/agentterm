@@ -12,7 +12,7 @@ function openSessions(t, dir = tempDir(t, 'data'), openHost = () => PtyHost.open
   const events = [];
   const sessions = new Sessions({
     openHost, findHost: () => PtyHost.find(dir),
-    send: (channel, payload) => events.push({ channel, ...payload }), worktreesDir: path.join(dir, 'worktrees'),
+    send: (channel, payload) => events.push({ channel, ...payload }), dataDir: dir,
   });
   cleanup(t, () => sessions.closeAll());
   const text = id => events.filter(e => e.channel === 'pty:data' && e.id === id).map(e => e.data).join('');

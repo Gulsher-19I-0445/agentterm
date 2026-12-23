@@ -5,7 +5,7 @@ const { genericPrompt } = require('./prompts');
 const AGENTS = [
   require('./claude'),
   require('./copilot'),
-  { id: 'codex', name: 'Codex CLI', command: 'codex', bin: 'codex', icon: 'hubot' },
+  require('./codex'),
   { id: 'gemini', name: 'Gemini CLI', command: 'gemini', bin: 'gemini', icon: 'star-full' },
   { id: 'opencode', name: 'OpenCode', command: 'opencode', bin: 'opencode', icon: 'code' },
   { id: 'aider', name: 'Aider', command: 'aider', bin: 'aider', icon: 'tools' },
@@ -20,4 +20,13 @@ function isWaiting(agent, lines) {
   return genericPrompt(lines) || Boolean(agent.isPrompt?.(lines));
 }
 
-module.exports = { AGENTS, findAgent, isWaiting };
+const canResume = conversation => Boolean(conversation && findAgent(conversation.agent).resume);
+
+// The command that continues a conversation, given the command its session was started with.
+function resumeCommand({ agent, command }, conversation) {
+  if (!/^[\w-]+$/.test(conversation.id)) throw new Error('This conversation has an id that is not safe to run'); // it is read from the agent's files
+  const { command: own, resume } = findAgent(conversation.agent);
+  return resume(agent.id === conversation.agent ? command : own, conversation.id); // an agent typed into a plain shell has only its own
+}
+
+module.exports = { AGENTS, findAgent, isWaiting, canResume, resumeCommand };

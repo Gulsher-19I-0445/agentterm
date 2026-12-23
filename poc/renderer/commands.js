@@ -10,6 +10,7 @@ const COMMANDS = [
   { id: 'new', title: 'New Agent Session…', keys: 'Ctrl+Shift+N', run: () => openDialog() },
   { id: 'close', title: 'Close Session', keys: 'Ctrl+Shift+W', when: hasSession, run: () => closeSession(state.activeId) },
   { id: 'rename', title: 'Rename Session…', when: hasSession, run: () => renameSession() },
+  { id: 'previousSessions', title: 'Show or Hide Previous Sessions', when: () => state.previous.length > 0, run: () => togglePrevious() },
   { id: 'next', title: 'Next Session', keys: 'Ctrl+PageDown', when: hasSession, run: () => activateBy(1) },
   { id: 'previous', title: 'Previous Session', keys: 'Ctrl+PageUp', when: hasSession, run: () => activateBy(-1) },
   { id: 'sidebar', title: 'Toggle Sidebar', keys: 'Ctrl+B', run: () => toggleSidebar() },
@@ -37,6 +38,10 @@ function availableCommands() {
     ...state.order.map((id, i) => ({
       id: `session:${id}`, title: `Go to Session: ${state.sessions.get(id).info.name}`, keys: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => activate(id),
     })),
+    ...state.previous.flatMap(p => [
+      { id: `resume:${p.id}`, title: `Resume Session: ${p.name}`, run: () => resumeSession(p.id) },
+      { id: `forget:${p.id}`, title: `Remove from Previous Sessions: ${p.name}`, run: () => api.forgetSession(p.id) },
+    ]),
     ...state.agents.filter(a => a.installed).map(a => ({ id: `start:${a.id}`, title: `New ${a.name} Session…`, run: () => openDialog({ agentId: a.id }) })),
     { id: 'start:custom', title: 'New Session with Another Command…', run: () => openDialog({ agentId: 'custom' }) },
     ...store.get('recentFolders', []).map(f => ({ id: `folder:${f}`, title: `New Session in ${f}…`, run: () => openDialog({ folder: f }) })),

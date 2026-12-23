@@ -12,3 +12,6 @@ Record choices that would otherwise be questioned again.
 | 2026-12-22 | A Claude Code plan is linked to a session by tracing its process to our terminal. Copilot CLI is linked by folder and launch time | Tracing is exact, even with another Claude open in the same folder. Copilot CLI was built against 0.0.400, whose files hold no process id. 1.0.129 adds `inuse.<pid>.lock`, so it could be traced too |
 | 2026-12-22 | Plan locations are read from Claude Code's transcript, not worked out from `plansDirectory` | The transcript holds the full path, so settings files and their precedence do not matter |
 | 2026-12-22 | Agents' folders are checked every second instead of watched | Folders inside WSL cannot be watched from Windows, and one way is simpler than two |
+| 2026-12-24 | Every action is a row in one command table, and buttons only name a command | A button cannot do something the palette does not offer |
+| 2026-12-24 | A session is resumed with the conversation id read from the agent's own files, not one we choose at launch | Claude Code starts a new conversation on /clear, and Codex cannot be given an id |
+| 2026-12-24 | Resuming makes a new session and drops the old record | The old terminal may still be ending, and its exit must not be taken for the new one's |
