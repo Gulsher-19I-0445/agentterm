@@ -48,6 +48,7 @@ class Session {
   #refreshing = false;
   #refreshAgain = false;
   #published = '';
+  #usage = new Map(); // agent name -> usage
   #lastActive = 0;
   #shell;
   #startedAt = 0;
@@ -111,6 +112,12 @@ class Session {
     if (isDeepStrictEqual(this.info.conversation, conversation)) return;
     this.info.conversation = conversation;
     this.#remember(this.info);
+  }
+
+  used(agent, usage) {
+    if (isDeepStrictEqual(this.#usage.get(agent) ?? null, usage)) return;
+    this.#usage.set(agent, usage);
+    this.#send('session:usage', { id: this.info.id, agent, usage });
   }
 
   hook(status) { this.#status.hook(status); }
@@ -262,6 +269,7 @@ class Sessions {
     sessions: () => [...this.#byId.values()].map(session => session.launch).filter(Boolean),
     publish: (id, plans) => this.#byId.get(id)?.plans(plans),
     conversed: (id, conversation) => this.#byId.get(id)?.conversed(conversation),
+    used: (id, agent, usage) => this.#byId.get(id)?.used(agent, usage),
   });
 
   constructor({ openHost, findHost, send, dataDir }) {

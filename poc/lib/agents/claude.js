@@ -4,6 +4,7 @@ const { JsonLines } = require('../jsonl');
 const { isLocal } = require('../paths');
 const { EVENTS, bashCommand, isOurs, readEvent } = require('./hooks');
 const { menuPrompt } = require('./prompts');
+const { UsageTally } = require('../usage');
 
 const MENU = { hint: /\b(enter to (confirm|select)|esc to cancel)\b/i, question: /\b(Do you want to|Would you like to|Trust this folder)\b/i };
 
@@ -57,14 +58,14 @@ function format(settings, like) {
 // projects/<folder>/<conversation>.jsonl. The name is the full path, so a custom plansDirectory needs no special case.
 function records({ home, vars, toNative }) {
   const dir = configDir({ home, vars, toNative });
-  const transcripts = new Map(); // conversation -> { log, plans }
+  const transcripts = new Map(); // conversation -> { file, log, plans, tally, usageLogs }
 
   async function transcript(conversation) {
     if (transcripts.has(conversation)) return transcripts.get(conversation);
     for (const folder of await list(path.join(dir, 'projects'))) {
       const file = path.join(dir, 'projects', folder, `${conversation}.jsonl`);
       if (!await fsp.access(file).then(() => true, () => false)) continue;
-      transcripts.set(conversation, { log: new JsonLines(file), plans: new Set() });
+      transcripts.set(conversation, { file, log: new JsonLines(file), plans: new Set(), tally: new UsageTally(), usageLogs: new Map() });
       return transcripts.get(conversation);
     }
     return null; // written once the conversation has a message
@@ -92,6 +93,22 @@ function records({ home, vars, toNative }) {
         if (isLocal(file)) found.plans.add(file);
       }
       return [...found.plans];
+    },
+    // Each reply names its message on every line it is split over. Subagents have transcripts of their own.
+    async usage({ conversation }) {
+      const found = await transcript(conversation);
+      if (!found) return null;
+      const subagents = path.join(path.dirname(found.file), conversation, 'subagents');
+      const files = [found.file, ...(await list(subagents)).filter(name => name.endsWith('.jsonl')).map(name => path.join(subagents, name))];
+      for (const file of files) {
+        if (!found.usageLogs.has(file)) found.usageLogs.set(file, new JsonLines(file));
+        for (const { type, isSidechain, message } of await found.usageLogs.get(file).read(['"assistant"'])) {
+          if (type !== 'assistant' || message?.model === '<synthetic>') continue; // a notice, not a model's reply
+          const { input_tokens: fresh, cache_creation_input_tokens: written = 0, cache_read_input_tokens: cached = 0, output_tokens: output } = message?.usage ?? {};
+          found.tally.add(message?.id, { input: fresh + written + cached, cached, output, isMain: file === found.file && !isSidechain });
+        }
+      }
+      return found.tally.total(`the replies in ${found.file}`);
     },
     canResume: async ({ conversation }) => Boolean(await transcript(conversation)),
   };

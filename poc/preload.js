@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:previous', 'session:plans', 'session:status']);
+const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:previous', 'session:plans', 'session:status', 'session:usage']);
 
 contextBridge.exposeInMainWorld('api', {
   listShells: () => ipcRenderer.invoke('shells:list'),

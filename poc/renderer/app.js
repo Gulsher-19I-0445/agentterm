@@ -127,7 +127,7 @@ function showSession(info) {
 
   const ses = {
     info, term, fit, pane,
-    changes: [], othersChanges: [], plans: [], comments: [], showOthers: false, openTabs: [], activeTab: null, status: 'idle',
+    changes: [], othersChanges: [], plans: [], comments: [], usage: new Map(), showOthers: false, openTabs: [], activeTab: null, status: 'idle',
   };
   state.sessions.set(info.id, ses);
   state.order.push(info.id);
@@ -291,6 +291,7 @@ function renderStatus() {
     if (s.info.branch) L.push(`<div class="item">${icon('git-branch')} ${esc(s.info.branch)}</div>`);
     if (s.info.worktree) L.push(`<div class="item clickable" data-reveal="${esc(s.info.worktree)}" title="${esc(s.info.worktree)}">${icon('worktree')} worktree</div>`);
     if (s.info.mode === 'snapshot') L.push(`<div class="item" title="Not a git repo: changes are tracked against a snapshot taken at session start">${icon('eye')} ${s.info.truncated ? 'first 5000 files tracked' : 'snapshot tracking'}</div>`);
+    R.push(usageMeter.statusItem(s));
     R.push(`<div class="item">${icon('diff')} ${s.changes.length} change${s.changes.length === 1 ? '' : 's'}</div>`);
     R.push(`<div class="item">${icon(SESSION_STATUS[s.status].icon, SESSION_STATUS[s.status].spin ? 'codicon-modifier-spin' : '')} ${SESSION_STATUS[s.status].label}</div>`);
     R.push(`<div class="item clickable" data-reveal="${esc(s.info.cwd)}" title="Reveal in file explorer">${icon('folder')} ${esc(s.info.cwd)}</div>`);
@@ -300,6 +301,7 @@ function renderStatus() {
   }
   $('#statusLeft').innerHTML = L.join('');
   $('#statusRight').innerHTML = R.join('');
+  usageMeter.render();
 }
 
 // ---------- rendering: outputs panel ----------
@@ -567,6 +569,14 @@ api.on('session:status', ({ id, status }) => {
 });
 
 api.on('session:previous', previous => { state.previous = previous; renderSessionList(); });
+
+api.on('session:usage', ({ id, agent, usage }) => {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  s.usage.delete(agent); // the last to change comes last
+  if (usage) s.usage.set(agent, usage);
+  if (id === state.activeId) renderStatus();
+});
 
 api.on('session:named', ({ id, name }) => {
   const s = state.sessions.get(id);

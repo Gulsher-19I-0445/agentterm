@@ -19,3 +19,4 @@ Record choices that would otherwise be questioned again.
 | 2026-12-24 | An Escape, Ctrl+C or answer to a prompt hands the status back to the heuristics | Agents send no event when they are interrupted, so the last one would stay forever |
 | 2026-12-24 | Comments are pasted into the terminal with bracketed paste, and joined into one line when the program has none | A pasted message arrives whole in every agent. Without bracketed paste each line break would send a separate message |
 | 2026-12-24 | The markdown editor saves only when the user asks, and only UTF-8 files | Saving while typing would race with the agent, which edits the same file. Other encodings would be damaged |
+| 2026-12-24 | One usage record that cannot be read removes all figures of that session | The sum would be too low without saying so |

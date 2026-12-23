@@ -22,6 +22,7 @@ const COMMANDS = [
   { id: 'outputs', title: 'Toggle Outputs', keys: 'Ctrl+Alt+B', run: () => toggleOutputs() },
   { id: 'refresh', title: 'Refresh Changes', when: hasSession, run: () => api.refresh(state.activeId) },
   { id: 'others', title: 'Show or Hide Changes Likely from Other Sessions', when: () => active()?.othersChanges.length > 0, run: () => toggleOthers() },
+  { id: 'usage', title: 'Show or Hide Usage', when: hasSession, run: () => usageMeter.toggle() },
   { id: 'follow', title: 'Toggle Follow Mode', when: hasSession, run: () => toggleFollow() },
   { id: 'outline', title: 'Toggle Document Outline', when: () => isMarkdownPreview(active()), run: () => toggleOutline() },
   { id: 'preview', title: 'Open Preview', when: () => hasOtherView(active(), 'preview'), run: () => switchView('preview') },

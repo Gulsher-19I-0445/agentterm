@@ -4,6 +4,7 @@ const { walk } = require('../changes');
 const { JsonLines } = require('../jsonl');
 const { EVENTS, bashCommand, powershellCommand, readEvent } = require('./hooks');
 const { menuPrompt } = require('./prompts');
+const { UsageTally } = require('../usage');
 
 const MENU = { hint: /\b(enter to (confirm|select)|esc to cancel|cancel with esc)\b/i, question: /\b(Do you want to|Do you trust|Confirm folder trust)\b/i };
 const PICKS_CONVERSATION = /\s(--continue|(--resume|-r|--session-id)([= ][\w-]+)?)(?=\s|$)/g;
@@ -31,6 +32,7 @@ const hooks = {
 function records({ home, vars, toNative }) {
   const dir = path.join(configDir({ home, vars, toNative }), 'session-state');
   const logs = new Map(); // conversation -> { events, cwd, startedAt }
+  const usages = new Map(); // conversation -> { events, tally, premiumRequests }
 
   async function run(id, since) {
     const file = path.join(dir, id, 'events.jsonl');
@@ -56,6 +58,18 @@ function records({ home, vars, toNative }) {
     async runs(since) {
       const ids = await fsp.readdir(dir).catch(() => []);
       return (await Promise.all(ids.map(id => run(id, since)))).filter(Boolean);
+    },
+    async usage({ id }) {
+      const file = path.join(dir, id, 'events.jsonl');
+      if (!usages.has(id)) usages.set(id, { events: new JsonLines(file), tally: new UsageTally(), premiumRequests: null });
+      const found = usages.get(id);
+      for (const { type, data } of await found.events.read(['"session.usage_record"', '"session.usage_checkpoint"'])) {
+        if (type === 'session.usage_checkpoint') found.premiumRequests = data?.totalPremiumRequests;
+        if (type !== 'session.usage_record') continue;
+        const { accounting, inputTokens: input, cacheReadTokens: cached = 0, outputTokens: output, maxPromptTokens: limit, interactionType } = data?.usage ?? {};
+        found.tally.add(accounting?.usageId, { input, cached, output, limit, isMain: interactionType === 'conversation-agent' });
+      }
+      return found.tally.total(`the usage events in ${file}`, found.premiumRequests);
     },
     files: async ({ id }) => [path.join(dir, id, 'plan.md'), ...await filesIn(path.join(dir, id, 'files'))],
   };

@@ -431,14 +431,14 @@
     },
     {
       "id": "E4", "title": "Usage and cost meter", "group": "integration",
-      "priority": "must", "effort": "M", "milestone": "M2", "status": "todo", "passes": false,
+      "priority": "must", "effort": "M", "milestone": "M2", "status": "done", "passes": true,
       "summary": "Tokens, context fill and premium-request usage per session.",
       "depends_on": [],
       "acceptance": [
         "Usage is shown per session for Copilot CLI and Claude Code",
         "Each figure shows where it came from; agents without usage data show 'not available'"
       ],
-      "notes": "Read from each agent's local transcripts (Copilot events.jsonl, Claude JSONL). Formats are undocumented and may change, so keep parsers in the adapter modules."
+      "notes": "Formats read from Claude Code 2.1.357 and Copilot CLI 1.0.129. Claude Code records no context limit, premium requests or cost, so those show as not available. Copilot's premium requests were only seen as 0, because the check used a scripted model."
     },
     {
       "id": "F1", "title": "Start from an issue or ticket", "group": "workflow",

@@ -1,7 +1,8 @@
-// Finds the conversations and plans agents keep in their own folders, and the session each belongs to.
+// Finds the conversations, plans and usage agents keep in their own folders, and the session each belongs to.
 // An agent's adapter supplies its records: runs(since) lists the conversations it has open, as
 // { id, conversation, pid, cwd, startedAt }, and files(run) lists the plan files of one of them.
-// canResume(run) is there when a conversation cannot be resumed from the start.
+// canResume(run) is there when a conversation cannot be resumed from the start, and usage(run) when the agent
+// records what it used.
 
 const fsp = require('fs').promises;
 const path = require('path');
@@ -9,6 +10,7 @@ const { AGENTS } = require('./agents');
 const { isInside } = require('./paths');
 const { lineage, parents } = require('./processes');
 const { agentHome } = require('./shells');
+const { combineUsage } = require('./usage');
 
 const POLL_MS = 1000; // agents write from any shell, and folders inside WSL cannot be watched
 const RETRY_MS = 10000;
@@ -48,16 +50,20 @@ class PlanFolder {
     this.#sessions = sessions;
   }
 
-  // Map of session id -> { files, conversation }, with the conversation it had last.
+  // Map of session id -> { files, conversation, usage }, with the conversation it had last.
   async read() {
     await this.#linkNewRuns();
-    const found = new Map(this.#sessions().map(s => [s.id, { files: [], conversation: null }]));
+    const found = new Map(this.#sessions().map(s => [s.id, { files: [], conversation: null, usages: new Map() }]));
     for (const { run, sessionId } of this.#links.values()) {
       const session = found.get(sessionId);
       if (!session) continue;
       session.files.push(...await this.#source.files(run));
       if (await this.#source.canResume?.(run) ?? true) session.conversation = run.conversation;
+      const usage = await this.#source.usage?.(run);
+      session.usages.delete(run.conversation); // the last one to run comes last
+      if (usage) session.usages.set(run.conversation, usage);
     }
+    for (const session of found.values()) session.usage = combineUsage([...session.usages.values()]);
     return found;
   }
 
@@ -88,6 +94,7 @@ class Plans {
   #sessions;
   #publish;
   #conversed;
+  #used;
   #watched = new Set(); // home keys
   #seen = new Map(); // session id -> Map of agent id -> Map of file -> fingerprint
   #timers = new Set();
@@ -96,10 +103,12 @@ class Plans {
   // sessions() lists { id, agentId, cwd, root, startedAt, lastInput, pid, shell }.
   // publish(id, { files, touched }) runs whenever a session's plans change.
   // conversed(id, { agent, id }) runs at every check for a session with a conversation.
-  constructor({ sessions, publish, conversed }) {
+  // used(id, agentName, usage) runs at every check. The usage is null when it is not known.
+  constructor({ sessions, publish, conversed, used }) {
     this.#sessions = sessions;
     this.#publish = publish;
     this.#conversed = conversed;
+    this.#used = used;
   }
 
   // Each agent has its own loop, so one that is slow or failing does not hold up the others.
@@ -115,8 +124,9 @@ class Plans {
       this.#repeat(async () => {
         folder ??= new PlanFolder(agent, await findHome(), sessions);
         if (!sessions().length) return;
-        for (const [id, { files, conversation }] of await folder.read()) {
+        for (const [id, { files, conversation, usage }] of await folder.read()) {
           if (conversation) this.#conversed(id, { agent: agent.id, id: conversation });
+          this.#used(id, agent.name, usage);
           await this.#report(id, agent.id, files);
         }
       }, `${agent.name} plans`);

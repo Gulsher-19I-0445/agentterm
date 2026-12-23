@@ -259,6 +259,13 @@ body.no-outputs #outputs, body.no-outputs #sashRight { display: none; }
 #statusbar .item.clickable { cursor: pointer; }
 #statusbar .item.clickable:hover { background: rgba(255,255,255,.12); color: var(--fg); }
 #statusbar .item.remote { background: var(--accent); color: #fff; padding: 0 10px; }
+#statusbar button.item { border: 0; background: none; color: inherit; font: inherit; }
+#usagePanel { position: fixed; right: 8px; bottom: 28px; width: 440px; max-height: 60vh; overflow: auto; z-index: 20; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.5); font-size: 12px; user-select: text; }
+#usagePanel .sb-header .icon-btn { margin-left: auto; }
+#usagePanel .body { padding: 0 12px 12px; }
+#usagePanel h3 { margin: 8px 0 4px; font-size: 13px; }
+#usagePanel th { text-align: left; font-weight: 400; color: var(--fg-muted); padding: 2px 16px 2px 0; }
+#usagePanel .source { margin-top: 6px; color: var(--fg-muted); overflow-wrap: anywhere; }
 #statusbar .codicon { font-size: 14px !important; }
 .sb-left, .sb-right { display: flex; min-width: 0; }
 
