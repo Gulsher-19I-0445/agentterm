@@ -176,16 +176,34 @@ async function trackSnapshot(root, { limit = MAX_SNAPSHOT_FILES } = {}) {
 
 // ---------- sessions sharing a folder ----------
 // The file system does not say who wrote a file, so a write is credited to whichever session was active.
-// A file is only called someone else's when this session was quiet and another was not. Once a session has
-// written a file it keeps it.
+// A file is only called someone else's when this session was quiet and another was not, or when another
+// session's agent reported the write. Once a session is sure to have written a file it keeps it.
 
 class Ownership {
   #mine = new Set();
+  #sure = new Set(); // the part of #mine that no other session could have written
   #others = new Set();
+  #reported = new Set(); // the part of #others that another agent reported
 
   written(rel, { active, othersActive }) {
-    if (active) { this.#mine.add(rel); this.#others.delete(rel); }
-    else if (othersActive && !this.#mine.has(rel)) this.#others.add(rel);
+    if (active && !(othersActive && this.#reported.has(rel))) {
+      this.#mine.add(rel);
+      if (!othersActive) this.#sure.add(rel);
+      this.#others.delete(rel);
+    } else if (othersActive && !this.#mine.has(rel)) this.#others.add(rel);
+  }
+
+  // An agent's own report of what it wrote. `mine` says whether it was this session's agent.
+  reported(rel, mine) {
+    if (mine) {
+      this.#mine.add(rel);
+      this.#sure.add(rel);
+      this.#others.delete(rel);
+    } else if (!this.#sure.has(rel)) {
+      this.#mine.delete(rel);
+      this.#others.add(rel);
+      this.#reported.add(rel);
+    }
   }
 
   isOthers(rel) { return this.#others.has(rel); }

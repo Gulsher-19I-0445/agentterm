@@ -85,7 +85,7 @@
     },
     {
       "id": "A2", "title": "\"Needs you\" detection", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "M", "milestone": "M1", "status": "in_progress", "passes": false,
+      "priority": "must", "effort": "M", "milestone": "M1", "status": "done", "passes": true,
       "summary": "Detect when an agent is waiting for input or permission.",
       "depends_on": [],
       "acceptance": [
@@ -94,7 +94,7 @@
         "When hooks (E2) are installed, hook events override the heuristics"
       ],
       "inspiration": ["cmux"],
-      "notes": "Ships in M1 without E2; E2 adds precision later. Built and tested: notifications, progress and the prompt fallback. Missing: hook events have no source until E2 (the override itself is unit-tested), and Copilot CLI's prompts were not checked against the real program. Claude Code's trust prompt was; its permission prompt was not."
+      "notes": "Hook events come from E2. The prompt fallback was checked against the real Claude Code 2.1.357 and Copilot CLI 1.0.129: trust, permission and question prompts for Claude Code, trust and permission prompts for Copilot CLI."
     },
     {
       "id": "A3", "title": "Attention inbox and jump-to-next", "group": "terminals", "pain_point": "P1",
@@ -304,7 +304,7 @@
         "Other sessions' changes are excluded",
         "Works in worktree mode, shared-folder mode and non-git folders"
       ],
-      "notes": "Tested in worktree, shared-folder and non-git modes. Missing: when two sessions share a folder and both are active at the moment of a write, it is listed for both, because the file system does not say who wrote it. E2 hooks can close this."
+      "notes": "Tested in worktree, shared-folder and non-git modes. With E2 hooks installed, a file an agent writes with its own edit tool belongs to its session only. Missing: when two sessions share a folder and both are active, a file written by a command, or by an agent without hooks, is listed for both, because the file system does not say who wrote it."
     },
     {
       "id": "C2", "title": "Focus mode", "group": "focus", "pain_point": "P3",
@@ -410,13 +410,14 @@
     },
     {
       "id": "E2", "title": "One-click hook setup", "group": "integration",
-      "priority": "should", "effort": "M", "milestone": "M4", "status": "todo", "passes": false,
+      "priority": "should", "effort": "M", "milestone": "M4", "status": "in_progress", "passes": false,
       "summary": "Install hooks into Copilot CLI and Claude Code that report status and edits to the app.",
       "depends_on": [],
       "acceptance": [
         "Hooks are installed and removed from the app, after showing the user what will change",
         "Hook events reach the app over a local socket and drive A2 and C5"
-      ]
+      ],
+      "notes": "Built and checked with the real Claude Code 2.1.357 and Copilot CLI 1.0.129: setup, status (A2) and who wrote a file (C1). Missing: C5 does not exist yet, so nothing uses the turn events. Not supported inside WSL."
     },
     {
       "id": "E3", "title": "CLI that agents can use", "group": "integration",

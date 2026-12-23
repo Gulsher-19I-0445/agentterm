@@ -2,6 +2,7 @@ const fsp = require('fs').promises;
 const path = require('path');
 const { walk } = require('../changes');
 const { JsonLines } = require('../jsonl');
+const { EVENTS, bashCommand, powershellCommand, readEvent } = require('./hooks');
 const { menuPrompt } = require('./prompts');
 
 const MENU = { hint: /\b(enter to (confirm|select)|esc to cancel|cancel with esc)\b/i, question: /\b(Do you want to|Do you trust|Confirm folder trust)\b/i };
@@ -9,10 +10,26 @@ const PICKS_CONVERSATION = /\s(--continue|(--resume|-r|--session-id)([= ][\w-]+)
 const MAX_FILES = 200;
 const LAUNCHES = new Set(['session.start', 'session.resume']);
 
+const configDir = ({ home, vars, toNative = p => p }) => (vars.COPILOT_HOME ? toNative(vars.COPILOT_HOME) : path.join(home, '.copilot'));
+
+// Copilot reads every file in its hooks folder, so ours is a file of its own.
+const hooks = {
+  file: home => path.join(configDir(home), 'hooks', 'agentterm.json'),
+  add: () => `${JSON.stringify({
+    version: 1,
+    hooks: Object.fromEntries(EVENTS.map(event => [event, [{
+      type: 'command', bash: bashCommand('copilot', event), powershell: powershellCommand('copilot', event), timeoutSec: 5,
+      ...(event === 'PreToolUse' && { matcher: 'ask_user' }),
+    }]])),
+  }, null, 2)}\n`,
+  remove: () => '',
+  read: readEvent,
+};
+
 // Copilot keeps session-state/<conversation>/ with plan.md, files/ and events.jsonl, which records the folder
 // each time the conversation is started or resumed. It does not record a process id.
 function records({ home, vars, toNative }) {
-  const dir = path.join(vars.COPILOT_HOME ? toNative(vars.COPILOT_HOME) : path.join(home, '.copilot'), 'session-state');
+  const dir = path.join(configDir({ home, vars, toNative }), 'session-state');
   const logs = new Map(); // conversation -> { events, cwd, startedAt }
 
   async function run(id, since) {
@@ -48,5 +65,5 @@ module.exports = {
   id: 'copilot', name: 'Copilot CLI', command: 'copilot', bin: 'copilot', icon: 'copilot',
   isPrompt: lines => menuPrompt(lines, MENU),
   resume: (command, conversation) => `${command.replace(PICKS_CONVERSATION, '')} --resume=${conversation}`,
-  records,
+  records, hooks,
 };

@@ -5,9 +5,10 @@ const fs = require('fs');
 const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const { pathToFileURL, fileURLToPath } = require('url');
-const { canResume, findAgent, isWaiting, resumeCommand } = require('./agents');
+const { canResume, findAgent, isWaiting, readHook, resumeCommand } = require('./agents');
 const { trackGit, trackSnapshot, Ownership, readVersion, isIgnored, toPosix } = require('./changes');
 const { addWorktree, currentBranch, discardWorktree, hasCommits, repoRoot } = require('./git');
+const { HookServer } = require('./hook-server');
 const { findLinks, resolveFile } = require('./links');
 const { isInside, oneWslName } = require('./paths');
 const { Plans } = require('./plans');
@@ -109,6 +110,15 @@ class Session {
     if (isDeepStrictEqual(this.info.conversation, conversation)) return;
     this.info.conversation = conversation;
     this.#remember(this.info);
+  }
+
+  hook(status) { this.#status.hook(status); }
+
+  // Some session's agent reported writing this file.
+  reported(abs, mine) {
+    if (!isInside(this.info.root, abs)) return;
+    this.#ownership.reported(toPosix(path.relative(this.info.root, abs)), mine);
+    this.scheduleRefresh();
   }
 
   output(data) {
@@ -233,6 +243,7 @@ class Sessions {
   #send;
   #worktrees;
   #store;
+  #hooks;
   #plans = new Plans({
     sessions: () => [...this.#byId.values()].map(session => session.launch).filter(Boolean),
     publish: (id, plans) => this.#byId.get(id)?.plans(plans),
@@ -244,6 +255,7 @@ class Sessions {
     this.#findHost = findHost;
     this.#send = send;
     this.#worktrees = path.join(dataDir, 'worktrees');
+    this.#hooks = new HookServer(dataDir, (...event) => this.#hookEvent(...event));
     this.#store = new SessionStore(path.join(dataDir, 'sessions.json'));
   }
 
@@ -269,6 +281,14 @@ class Sessions {
   async endLeftovers() {
     const host = await this.#findHost();
     if (host) this.#hostPromise = Promise.resolve(this.#use(host));
+  }
+
+  #hookEvent(id, agentId, event, payload) {
+    const session = this.#byId.get(id);
+    if (!session) return;
+    const { status, wrote } = readHook(agentId, event, payload);
+    if (status !== undefined) session.hook(status);
+    for (const abs of wrote) for (const each of this.#byId.values()) each.reported(abs, each === session);
   }
 
   // Sessions that are no longer open, newest first.
@@ -331,13 +351,14 @@ class Sessions {
       info.truncated = Boolean(tracker.truncated);
 
       const host = await this.#host();
+      await this.#hooks.open();
       // closeAll has already listed the sessions to close. Nothing may be awaited between this and the spawn.
       if (this.#closing) throw new Error('AgentTerm is closing');
       info.name ||= firstName(info, new Set([...this.#byId.values()].map(s => s.info.name)));
       const session = new Session({ info, tracker, host, send: this.#send, peers: () => [...this.#byId.values()], remember: i => this.#store.save(i) });
       this.#byId.set(info.id, session);
       undo.push(() => this.close(info.id));
-      const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
+      const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', AGENTTERM_HOOKS: this.#hooks.address(info.id) ?? '' };
       delete env.ELECTRON_RUN_AS_NODE;
       await session.start({ shell, command: launch, env });
       this.#store.save(info);
@@ -361,6 +382,7 @@ class Sessions {
   async closeAll() {
     this.#closing = true;
     this.#plans.stop();
+    this.#hooks.close();
     if (!this.#hostPromise) return;
     const host = await this.#hostPromise;
     await Promise.allSettled([...this.#byId.keys()].map(id => this.close(id)));

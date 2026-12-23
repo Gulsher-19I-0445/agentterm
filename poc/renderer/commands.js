@@ -48,6 +48,7 @@ function availableCommands() {
       { id: `forget:${p.id}`, title: `Remove from Previous Sessions: ${p.name}`, run: () => api.forgetSession(p.id) },
     ]),
     ...state.agents.filter(a => a.installed).map(a => ({ id: `start:${a.id}`, title: `New ${a.name} Session…`, run: () => openDialog({ agentId: a.id }) })),
+    ...state.hookAgents.map(a => ({ id: `hooks:${a.id}`, title: `Install or Remove Hooks for ${a.name}…`, run: () => hooksDialog.open(a.id) })),
     { id: 'start:custom', title: 'New Session with Another Command…', run: () => openDialog({ agentId: 'custom' }) },
     ...store.get('recentFolders', []).map(f => ({ id: `folder:${f}`, title: `New Session in ${f}…`, run: () => openDialog({ folder: f }) })),
     ...state.presets.flatMap(p => [
@@ -66,7 +67,7 @@ function pressedKeys(e) {
 
 // Runs before the terminal sees the key.
 function runShortcut(e) {
-  if (!$('#modalBackdrop').hidden) return;
+  if (document.querySelector('.modal-backdrop:not([hidden])')) return;
   const keys = pressedKeys(e);
   const command = availableCommands().find(c => c.keys === keys);
   if (!command) return;

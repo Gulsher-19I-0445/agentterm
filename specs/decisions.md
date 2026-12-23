@@ -15,3 +15,5 @@ Record choices that would otherwise be questioned again.
 | 2026-12-24 | Every action is a row in one command table, and buttons only name a command | A button cannot do something the palette does not offer |
 | 2026-12-24 | A session is resumed with the conversation id read from the agent's own files, not one we choose at launch | Claude Code starts a new conversation on /clear, and Codex cannot be given an id |
 | 2026-12-24 | Resuming makes a new session and drops the old record | The old terminal may still be ending, and its exit must not be taken for the new one's |
+| 2026-12-24 | Hooks post to a loopback HTTP port with curl, at an address each session gets in AGENTTERM_HOOKS | curl starts fast and comes with Windows. Without the variable a hook does nothing, so agents outside AgentTerm are not affected |
+| 2026-12-24 | An Escape, Ctrl+C or answer to a prompt hands the status back to the heuristics | Agents send no event when they are interrupted, so the last one would stay forever |

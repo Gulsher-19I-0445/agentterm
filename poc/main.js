@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const { AGENTS } = require('./lib/agents');
+const { applyHooks, hookAgents, planHooks } = require('./lib/hook-setup');
 const { Presets } = require('./lib/presets');
 const { Sessions } = require('./lib/sessions');
 const { detectShells, installedBins } = require('./lib/shells');
@@ -64,6 +65,10 @@ ipcMain.handle('dialog:pickFolder', async (_e, defaultPath) => {
 ipcMain.handle('presets:list', () => attempt(() => ({ presets: presets.list() })));
 ipcMain.handle('presets:save', (_e, { preset, previous }) => attempt(() => presets.save(preset, previous)));
 ipcMain.handle('presets:remove', (_e, name) => attempt(() => presets.remove(name)));
+
+ipcMain.handle('hooks:agents', () => hookAgents());
+ipcMain.handle('hooks:plan', (_e, agent) => attempt(() => ({ plan: planHooks(agent) })));
+ipcMain.handle('hooks:apply', (_e, { agent, shown }) => attempt(() => applyHooks(agent, shown)));
 
 ipcMain.handle('session:create', (_e, { shellKind, ...opts }) =>
   attempt(async () => ({ session: await sessions.create({ ...opts, shell: await findShell(shellKind) }) })));

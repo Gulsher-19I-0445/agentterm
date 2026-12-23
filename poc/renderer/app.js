@@ -45,6 +45,7 @@ const state = {
   presets: [],
   presetError: '',       // why the presets file could not be read
   editing: null,         // the preset the dialog is editing, or null when it starts a session
+  hookAgents: [],        // agents whose hooks the app can install
   sessions: new Map(),   // id -> session ui state
   order: [],
   previous: [],          // closed sessions that can be resumed or started again
@@ -831,6 +832,7 @@ function wire() {
   });
 
   quickPick.wire();
+  hooksDialog.wire();
   window.addEventListener('keydown', runShortcut, true);
 
   new ResizeObserver(() => panes.fit()).observe($('#termHost'));
@@ -861,7 +863,7 @@ async function init() {
   if (!state.shells.some(s => s.kind === state.shellKind)) state.shellKind = state.shells[0].kind;
   state.agents = await api.detectAgents(state.shellKind);
   state.dialogAgent = (state.agents.find(a => a.installed && a.bin) || state.agents[0]).id;
-  state.previous = await api.previousSessions();
+  [state.previous, state.hookAgents] = await Promise.all([api.previousSessions(), api.hookAgents()]);
   await loadPresets();
   renderAll();
 }

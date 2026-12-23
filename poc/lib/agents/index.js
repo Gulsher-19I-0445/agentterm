@@ -29,4 +29,7 @@ function resumeCommand({ agent, command }, conversation) {
   return resume(agent.id === conversation.agent ? command : own, conversation.id); // an agent typed into a plain shell has only its own
 }
 
-module.exports = { AGENTS, findAgent, isWaiting, canResume, resumeCommand };
+// What a hook event says about its session: { status, wrote }.
+const readHook = (agentId, event, payload) => findAgent(agentId).hooks?.read(event, payload) ?? { wrote: [] };
+
+module.exports = { AGENTS, findAgent, isWaiting, readHook, canResume, resumeCommand };

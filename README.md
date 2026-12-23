@@ -2,7 +2,7 @@
 
 A terminal-first desktop workspace for running any CLI coding agent, with plans, specs, diffs and artifacts visible without leaving the app.
 
-> **Status: early build.** Ten M1 features are done and two are in progress. See [Current state](#current-state).
+> **Status: early build.** Eleven M1 features are done and one is in progress. See [Current state](#current-state).
 
 ## Why
 
@@ -24,9 +24,10 @@ AgentTerm is built around three problems with running several coding agents at o
 | Split panes and grid (A4) | Done | |
 | Launch presets (A8) | Done | |
 | Auto-named sessions (A10) | Done | |
-| "Needs you" detection (A2) | Works from notifications, progress and prompts on screen | Hook events (needs E2), a check against the real Copilot CLI |
+| "Needs you" detection (A2) | Done | |
 | Agents' plan folders (B1) | Done | |
-| Per-session changes (C1) | Works in worktree, shared-folder and non-git modes | Telling apart two sessions that write to one shared folder at the same moment |
+| Per-session changes (C1) | Works in worktree, shared-folder and non-git modes | Telling apart two sessions that write to one shared folder at the same moment, unless the agent has hooks and wrote with its own edit tool |
+| Hook setup (E2, M4) | Installs, removes and sets status and file ownership | Turn boundaries for C5 |
 | Windows shells (G1) | Done | |
 
 ## Getting started

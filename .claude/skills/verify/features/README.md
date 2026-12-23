@@ -32,6 +32,7 @@ Each file has an H1 and one paragraph, then four H2s in this order: `Sub-feature
 ## Features
 
 - [Sessions](sessions.md): start, watch, switch and close agent sessions (A1, A2, G1).
+- [Agent hooks](hooks.md): let agents report their status and files (E2, A2, C1).
 - [Panes](panes.md): show up to four sessions at once (A4).
 - [Resume](resume.md): continue a closed session's conversation (A6).
 - [Command palette](command-palette.md): run any action from the keyboard (A9).

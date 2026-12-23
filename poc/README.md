@@ -20,6 +20,7 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 - `lib/session-store.js`: remembers sessions in `sessions.json`, so they can be resumed.
 - `lib/prompt-line.js`: the prompt a user submits, read from their key presses. It names the session.
 - `lib/presets.js`: launch presets, in `presets.json` in the app's data folder. The file can be edited by hand.
+- `lib/hook-server.js`, `lib/hook-setup.js`: receive agents' hook events on a loopback port, and install or remove the hooks.
 - `lib/agents/`: one adapter per agent.
 - `renderer/`: the UI, as plain scripts. Every action is a row in `commands.js`, which buttons, shortcuts and the palette share.
 
@@ -35,6 +36,7 @@ Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pa
 - If the app crashes and the PTY host then takes more than 3 seconds to answer at the next start, agents from before the crash keep running and are not shown. They end the next time the app connects to that host, for example when it is restarted.
 - A resumed session lists only what changed since it was resumed.
 - Copilot CLI and Codex CLI conversations are matched by folder and time, so with two in one folder the wrong one can be resumed.
+- Hooks work for agents in Windows shells, not inside WSL.
 - UTF-16 text files show as "Binary file changed" instead of a diff. Windows PowerShell 5.1 writes UTF-16 when output is redirected with `>`.
 - Outside git, only the first 5000 files are tracked.
 - Copilot CLI, and any agent inside WSL, is not matched by process id yet. Its plans go to the session in the same folder that started before it. An agent run in another terminal in that folder can be mistaken for ours.

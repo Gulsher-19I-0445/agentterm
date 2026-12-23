@@ -2,6 +2,7 @@ const fsp = require('fs').promises;
 const path = require('path');
 const { JsonLines } = require('../jsonl');
 const { isLocal } = require('../paths');
+const { EVENTS, bashCommand, isOurs, readEvent } = require('./hooks');
 const { menuPrompt } = require('./prompts');
 
 const MENU = { hint: /\b(enter to (confirm|select)|esc to cancel)\b/i, question: /\b(Do you want to|Would you like to|Trust this folder)\b/i };
@@ -10,10 +11,52 @@ const PICKS_CONVERSATION = /\s(--continue|-c|(--resume|-r|--session-id)([= ][\w-
 
 const list = dir => fsp.readdir(dir).catch(() => []);
 
+const configDir = ({ home, vars, toNative = p => p }) => (vars.CLAUDE_CONFIG_DIR ? toNative(vars.CLAUDE_CONFIG_DIR) : path.join(home, '.claude'));
+
+// Only these tools wait for the user without asking for permission.
+const MATCHER = { PreToolUse: 'AskUserQuestion|ExitPlanMode' };
+
+// Hooks live in settings.json among the user's own settings and hooks.
+const hooks = {
+  file: home => path.join(configDir(home), 'settings.json'),
+  add(text) {
+    const settings = text.trim() ? JSON.parse(text) : {};
+    settings.hooks ??= {};
+    for (const event of EVENTS) {
+      const matcher = MATCHER[event] && { matcher: MATCHER[event] };
+      settings.hooks[event] = [...settings.hooks[event] ?? [], { ...matcher, hooks: [{ type: 'command', command: bashCommand('claude', event), timeout: 5 }] }];
+    }
+    return format(settings, text);
+  },
+  // Returns the text unchanged when none of the hooks are ours.
+  remove(text) {
+    const settings = text.trim() ? JSON.parse(text) : {};
+    let found = false;
+    for (const [event, groups] of Object.entries(settings.hooks ?? {})) {
+      const kept = groups.map(group => ({ ...group, hooks: group.hooks.filter(h => !isOurs(h)) }));
+      if (kept.every((group, i) => group.hooks.length === groups[i].hooks.length)) continue;
+      found = true;
+      settings.hooks[event] = kept.filter((group, i) => group.hooks.length || !groups[i].hooks.length);
+      if (!settings.hooks[event].length) delete settings.hooks[event];
+    }
+    if (!found) return text;
+    if (!Object.keys(settings.hooks).length) delete settings.hooks;
+    return format(settings, text);
+  },
+  read: readEvent,
+};
+
+// Keeps the file's own indentation and last line.
+function format(settings, like) {
+  const indent = /^[{[]\r?\n([ \t]+)/.exec(like)?.[1] ?? 2;
+  const text = JSON.stringify(settings, null, indent) + (!like || /\n$/.test(like) ? '\n' : '');
+  return like.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text;
+}
+
 // Claude Code keeps sessions/<pid>.json for each running process and names its plan file in the transcript,
 // projects/<folder>/<conversation>.jsonl. The name is the full path, so a custom plansDirectory needs no special case.
 function records({ home, vars, toNative }) {
-  const dir = vars.CLAUDE_CONFIG_DIR ? toNative(vars.CLAUDE_CONFIG_DIR) : path.join(home, '.claude');
+  const dir = configDir({ home, vars, toNative });
   const transcripts = new Map(); // conversation -> { log, plans }
 
   async function transcript(conversation) {
@@ -58,5 +101,5 @@ module.exports = {
   id: 'claude', name: 'Claude Code', command: 'claude', bin: 'claude', icon: 'sparkle',
   isPrompt: lines => menuPrompt(lines, MENU),
   resume: (command, conversation) => `${command.replace(PICKS_CONVERSATION, '')} --resume ${conversation}`,
-  records,
+  records, hooks,
 };

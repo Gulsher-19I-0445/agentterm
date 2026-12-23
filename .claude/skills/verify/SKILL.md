@@ -93,7 +93,7 @@ A proof must:
 - **Show the action and its result.** Capture before and after, not only the final screen.
 - **Check side effects at the source.** For a file, branch or worktree, look at the demo repo with `git` or `cat` as well as the app.
 - **Look at the screenshot.** Text can match while the layout is broken.
-- **Name what is fake.** `poc/test/fake-agent.js` writes the files real agents write, but isn't one. It doesn't prove behavior against the real Claude Code or Copilot CLI.
+- **Name what is fake.** `poc/test/fake-agent.js` writes the files real agents write, but isn't one. It doesn't prove behavior against the real Claude Code or Copilot CLI. To run those without an account, source [real-agents.sh](real-agents.sh), which points them at a scripted model.
 
 `%TEMP%` can be cleared. Copy evidence elsewhere if someone needs it later.
 

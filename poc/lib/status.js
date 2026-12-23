@@ -76,7 +76,9 @@ class StatusTracker {
   input(data) {
     if (TERMINAL_REPORT.test(data)) return;
     this.#mute(ECHO_MS);
-    this.#set({ notified: false });
+    // An answer to a prompt, or an interruption, sends no event of its own.
+    const unreported = this.#facts.hook === 'needs-you' || /^(\x1b|\x03)$/.test(data);
+    this.#set({ notified: false, ...(unreported && { hook: null }) });
   }
 
   resize(cols, rows) {
