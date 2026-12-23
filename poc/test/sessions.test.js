@@ -43,14 +43,14 @@ test.describe('sessions', { concurrency: true }, () => {
     assert.ok(!events.some(e => e.channel === 'pty:exit'));
   });
 
-  test('sessions left by a crashed UI end when the app starts', async t => {
+  test('a program that no session started ends when the app starts', async t => {
     const dir = tempDir(t, 'data');
     const [shell] = await detectShells();
-    const crashed = await PtyHost.open(dir);
-    await crashed.spawn({ id: 'left', cols: 80, rows: 24, env: process.env, file: shell.file, args: [], cwd: dir });
-    await crashed.close();
-    await openSessions(t, dir).sessions.endLeftovers();
-    await until(async () => { const host = await PtyHost.find(dir); await host.close(); return !host.running.length; }, 'the old session to end');
+    const other = await PtyHost.open(dir);
+    await other.spawn({ id: 'left', cols: 80, rows: 24, env: process.env, file: shell.file, args: [], cwd: dir });
+    await other.close();
+    await openSessions(t, dir).sessions.reattach();
+    await until(async () => { const host = await PtyHost.find(dir); await host.close(); return !host.running.length; }, 'the program to end');
   });
 
   test('a session still starting when the window closes does not start its agent', async t => {
@@ -72,9 +72,9 @@ test.describe('sessions', { concurrency: true }, () => {
     finishClosing();
     await closed;
     const host = await PtyHost.find(dir);
-    for (const id of host.running) host.kill(id); // a failure must not leave a shell behind
+    for (const { id } of host.running) host.kill(id); // a failure must not leave a shell behind
     await host.close();
-    assert.ok(!host.running.includes(lateId), 'the late session is still running');
+    assert.ok(!host.running.some(({ id }) => id === lateId), 'the late session is still running');
   });
 
   test('a WSL worktree is clean to git inside WSL, with Windows line endings on', async t => {

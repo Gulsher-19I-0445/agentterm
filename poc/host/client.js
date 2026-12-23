@@ -55,18 +55,22 @@ function newAddress(dir) {
   };
 }
 
+// PTYs that were already running send nothing until they are attached.
 // Emits 'started' (id, pid) before the first output, 'data' (id, data), 'exit' (id, exitCode) and 'lost' when the host itself goes away.
 class PtyHost extends EventEmitter {
   #socket;
   #spawning = new Map();
+  #detached; // ids whose output is dropped, because the screen that comes with attach() has it
+  #attaching = new Map();
 
   constructor(socket, running) {
     super();
-    this.running = running; // ids already running when we connected
+    this.running = running; // [{ id, pid, info }] already running when we connected. `info` is what spawn was given
+    this.#detached = new Set(running.map(({ id }) => id));
     this.#socket = socket;
     socket.on('message', message => this.#receive(message));
     socket.on('close', () => {
-      for (const { reject } of this.#spawning.values()) reject(new Error('The PTY host stopped'));
+      for (const { reject } of [...this.#spawning.values(), ...this.#attaching.values()]) reject(new Error('The PTY host stopped'));
       this.emit('lost');
     });
   }
@@ -94,10 +98,14 @@ class PtyHost extends EventEmitter {
   #send(message) { this.#socket.write(encode(message)); }
 
   #receive(message) {
-    if (message.type === 'data') this.emit('data', message.id, message.data);
+    if (message.type === 'data') { if (!this.#detached.has(message.id)) this.emit('data', message.id, message.data); }
     else if (message.type === 'started') this.emit('started', message.id, message.pid);
     else if (message.type === 'exit') this.emit('exit', message.id, message.exitCode);
-    else if (message.type === 'spawned') {
+    else if (message.type === 'attached') {
+      this.#detached.delete(message.id);
+      this.#attaching.get(message.id)?.resolve(message);
+      this.#attaching.delete(message.id);
+    } else if (message.type === 'spawned') {
       const { resolve, reject } = this.#spawning.get(message.id);
       this.#spawning.delete(message.id);
       if (message.error) reject(new Error(message.error)); else resolve();
@@ -108,6 +116,15 @@ class PtyHost extends EventEmitter {
     return new Promise((resolve, reject) => {
       this.#spawning.set(options.id, { resolve, reject });
       this.#send({ type: 'spawn', ...options });
+    });
+  }
+
+  // Resolves to { cols, rows, screen }: escape sequences that draw what the PTY has shown so far.
+  attach(id) {
+    return new Promise((resolve, reject) => {
+      this.#detached.add(id);
+      this.#attaching.set(id, { resolve, reject });
+      this.#send({ type: 'attach', id });
     });
   }
 

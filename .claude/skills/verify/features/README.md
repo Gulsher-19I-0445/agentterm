@@ -38,6 +38,7 @@ Each file has an H1 and one paragraph, then four H2s in this order: `Sub-feature
 - [Agent hooks](hooks.md): let agents report their status and files (E2, A2, C1).
 - [Workspaces](workspaces.md): sessions grouped by project, each with its own layout (A7).
 - [Panes](panes.md): show up to four sessions at once (A4).
+- [Sessions that survive restarts](survive-restarts.md): close or crash the app and find the agents again (A5).
 - [Resume](resume.md): continue a closed session's conversation (A6).
 - [Command palette](command-palette.md): run any action from the keyboard (A9).
 - [Launch presets](launch-presets.md): save a way of starting an agent and launch it in two keystrokes (A8).

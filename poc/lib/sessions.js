@@ -33,6 +33,27 @@ function firstName({ branch, agent }, taken) {
 
 const isBinary = buf => buf.subarray(0, 8000).includes(0);
 
+const OWNERSHIP_FILE = 'ownership.json';
+
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return undefined; }
+}
+
+// Continues the tracking of a session that ran on while the app was closed. If its baseline is gone, changes
+// count from now. A running program must be listed even when its folder cannot be tracked at all.
+async function continueTracking({ mode, root }, dir) {
+  const open = () => (mode === 'git' ? trackGit(root, dir) : trackSnapshot(root, dir));
+  try { return await open(); } catch (err) { console.error('tracking starts again:', err.message); }
+  try {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+    return await open();
+  } catch (err) {
+    console.error('changes are not tracked:', err.message);
+    fs.mkdirSync(dir, { recursive: true });
+    return { changes: async () => [], original: async () => ({ exists: false }), settle: async () => {}, dispose: () => fs.promises.rm(dir, { recursive: true, force: true }) };
+  }
+}
+
 class Session {
   #host;
   #send;
@@ -40,7 +61,11 @@ class Session {
   #remember;
   #tracker;
   #status;
-  #ownership = new Ownership();
+  #trackerDir;
+  #ownership;
+  #ownershipSaved = '';
+  #isRunning = true;
+  #isStopped = false; // the app has let go of this session
   #watcher = null;
   #pollTimer = null;
   #touched = new Set();
@@ -51,13 +76,15 @@ class Session {
   #usage = new Map(); // agent name -> usage
   #lastActive = 0;
   #shell;
-  #startedAt = 0;
   #pid = null;
   #lastInput = 0;
   #promptLine = new PromptLine();
 
-  constructor({ info, tracker, host, send, peers, remember }) {
+  constructor({ info, tracker, trackerDir, host, send, peers, remember }) {
     this.info = info;
+    this.#shell = info.shell;
+    this.#trackerDir = trackerDir;
+    this.#ownership = new Ownership(readJson(path.join(trackerDir, OWNERSHIP_FILE)));
     this.#remember = remember;
     this.#tracker = tracker;
     this.#host = host;
@@ -74,14 +101,31 @@ class Session {
     });
   }
 
-  async start({ shell, command, env }) {
+  async start({ command, env }) {
     const { id, cwd, root } = this.info;
     this.#watch(root);
-    this.#shell = shell;
-    this.#startedAt = Date.now();
-    const spec = launchSpec(shell, command, cwd);
-    await this.#host.spawn({ id, ...SIZE, file: spec.file, args: spec.args, cwd: spec.cwd, env: { ...env, ...spec.env, AGENTTERM_SESSION: id } });
+    this.info.startedAt = Date.now();
+    const spec = launchSpec(this.#shell, command, cwd);
+    await this.#host.spawn({ id, info: this.info, ...SIZE, file: spec.file, args: spec.args, cwd: spec.cwd, env: { ...env, ...spec.env, AGENTTERM_SESSION: id } });
   }
+
+  // Goes on with a session whose program kept running while the app was closed.
+  continue(pid) {
+    this.#pid = pid;
+    this.#watch(this.info.root);
+  }
+
+  // Shows the session, with its screen, to a window that does not have it.
+  async show() {
+    const shown = await this.#host.attach(this.info.id).catch(() => ({ screen: '' }));
+    if (shown.cols) this.#status.restore(shown);
+    const { cols, rows, screen } = shown;
+    this.#send('session:reattached', { info: this.info, status: this.#status.status, cols, rows, screen });
+    this.#published = ''; // what was sent before had no window to arrive in
+    this.scheduleRefresh();
+  }
+
+  get isRunning() { return this.#isRunning; }
 
   #watch(root) {
     try {
@@ -97,8 +141,8 @@ class Session {
 
   // What lib/plans.js needs to tell whose agent wrote a plan, or null before its shell is running.
   get launch() {
-    const { id, agent, cwd, root } = this.info;
-    return this.#pid && { id, agentId: agent.id, cwd, root, shell: this.#shell, startedAt: this.#startedAt, lastInput: this.#lastInput, pid: this.#pid };
+    const { id, agent, cwd, root, startedAt, conversation } = this.info;
+    return this.#pid && { id, agentId: agent.id, cwd, root, shell: this.#shell, startedAt, conversation, lastInput: this.#lastInput, pid: this.#pid };
   }
 
   started(pid) { this.#pid = pid; }
@@ -135,6 +179,7 @@ class Session {
   }
 
   exited(exitCode) {
+    this.#isRunning = false;
     this.#status.exit(exitCode);
     this.#send('pty:exit', { id: this.info.id, exitCode });
     this.scheduleRefresh();
@@ -166,13 +211,32 @@ class Session {
     this.#host.resize(this.info.id, cols, rows);
   }
 
-  async dispose() {
+  #stop() {
+    this.#isStopped = true;
     clearTimeout(this.#refreshTimer);
     clearInterval(this.#pollTimer);
     this.#watcher?.close();
     this.#status.dispose();
+  }
+
+  async dispose() {
+    this.#stop();
     this.#host.kill(this.info.id);
     await this.#tracker.dispose();
+  }
+
+  // Lets go of the session without ending its program.
+  async detach() {
+    this.#stop();
+    this.#saveOwnership();
+    await this.#tracker.settle();
+  }
+
+  #saveOwnership() {
+    const text = JSON.stringify(this.#ownership);
+    if (text === this.#ownershipSaved) return;
+    this.#ownershipSaved = text;
+    fs.writeFileSync(path.join(this.#trackerDir, OWNERSHIP_FILE), text);
   }
 
   #written(rel) {
@@ -184,6 +248,7 @@ class Session {
   }
 
   scheduleRefresh(rel) {
+    if (this.#isStopped) return;
     if (rel) this.#touched.add(rel);
     clearTimeout(this.#refreshTimer);
     this.#refreshTimer = setTimeout(() => this.refresh(), REFRESH_DELAY_MS);
@@ -195,6 +260,7 @@ class Session {
     try {
       const touched = [...this.#touched];
       this.#touched.clear();
+      this.#saveOwnership();
       const changes = (await this.#tracker.changes()).map(c => ({ ...c, others: this.#ownership.isOthers(c.path) }));
       if (this.info.mode === 'git') this.info.branch = await currentBranch(this.info.root);
       const update = { id: this.info.id, branch: this.info.branch, changes };
@@ -261,8 +327,10 @@ class Sessions {
   #findHost;
   #hostPromise = null;
   #closing = false;
+  #isShown = false; // a window has the list of sessions
   #send;
   #worktrees;
+  #trackers;
   #store;
   #hooks;
   #plans = new Plans({
@@ -277,6 +345,7 @@ class Sessions {
     this.#findHost = findHost;
     this.#send = send;
     this.#worktrees = path.join(dataDir, 'worktrees');
+    this.#trackers = path.join(dataDir, 'trackers');
     this.#hooks = new HookServer(dataDir, (...event) => this.#hookEvent(...event));
     this.#store = new SessionStore(path.join(dataDir, 'sessions.json'));
   }
@@ -286,9 +355,9 @@ class Sessions {
     return this.#hostPromise;
   }
 
-  #use(host) {
-    // Reattaching to these is feature A5. Until then nothing can show them, so they must not run on unseen.
-    for (const id of host.running) host.kill(id);
+  async #use(host) {
+    const ended = new Set();
+    host.on('exit', id => ended.add(id));
     host.on('started', (id, pid) => this.#byId.get(id)?.started(pid));
     host.on('data', (id, data) => this.#byId.get(id)?.output(data));
     host.on('exit', (id, exitCode) => this.#byId.get(id)?.exited(exitCode));
@@ -296,13 +365,54 @@ class Sessions {
       this.#hostPromise = null;
       for (const session of this.#byId.values()) session.exited(-1);
     });
+    // Every program that runs must be in the list, where the user can see and end it.
+    for (const { id, pid, info: atStart } of host.running) {
+      const info = this.#store.get(id) ?? atStart; // the store has a later name and conversation, but keeps only so many
+      if (!info) { host.kill(id); continue; } // not started by a session
+      const tracker = await continueTracking(info, this.#trackerDir(id));
+      if (ended.has(id)) { await tracker.dispose(); continue; }
+      info.trackedFromRestart = !tracker.isContinued;
+      this.#store.save(info);
+      const session = this.#add(info, tracker, host);
+      session.continue(pid);
+      if (this.#isShown) await this.#show(session);
+    }
     return host;
   }
 
-  // Call once at startup, before any session is created.
-  async endLeftovers() {
+  #trackerDir(id) { return path.join(this.#trackers, id); }
+
+  #add(info, tracker, host) {
+    const session = new Session({
+      info, tracker, trackerDir: this.#trackerDir(info.id), host, send: this.#send,
+      peers: () => [...this.#byId.values()], remember: i => this.#store.save(i),
+    });
+    this.#byId.set(info.id, session);
+    return session;
+  }
+
+  // Call once at startup, before the window opens. Finds the sessions that kept running while the app was closed.
+  async reattach() {
     const host = await this.#findHost();
-    if (host) this.#hostPromise = Promise.resolve(this.#use(host));
+    if (host) {
+      this.#hostPromise = this.#use(host);
+      await this.#hostPromise;
+      await this.#hooks.open(); // their hooks still use the address they were started with
+    }
+    for (const id of await fs.promises.readdir(this.#trackers).catch(() => [])) {
+      if (!this.#byId.has(id)) await fs.promises.rm(this.#trackerDir(id), { recursive: true, force: true }).catch(err => console.error('cleanup failed', err.message));
+    }
+  }
+
+  async #show(session) {
+    await session.show();
+    this.#plans.watch(session.info.shell); // not earlier, or its first findings would have no window to arrive in
+  }
+
+  // For a window that has just loaded.
+  async showAll() {
+    this.#isShown = true;
+    for (const session of [...this.#byId.values()]) await this.#show(session);
   }
 
   #hookEvent(id, agentId, event, payload) {
@@ -370,7 +480,8 @@ class Sessions {
         }
         info.branch = await currentBranch(info.root).catch(() => null);
       }
-      const tracker = await (repo ? trackGit(info.root) : trackSnapshot(info.root));
+      const dir = this.#trackerDir(info.id);
+      const tracker = await (repo ? trackGit(info.root, dir) : trackSnapshot(info.root, dir));
       undo.push(() => tracker.dispose());
       info.truncated = Boolean(tracker.truncated);
 
@@ -379,12 +490,11 @@ class Sessions {
       // closeAll has already listed the sessions to close. Nothing may be awaited between this and the spawn.
       if (this.#closing) throw new Error('AgentTerm is closing');
       info.name ||= firstName(info, new Set([...this.#byId.values()].map(s => s.info.name)));
-      const session = new Session({ info, tracker, host, send: this.#send, peers: () => [...this.#byId.values()], remember: i => this.#store.save(i) });
-      this.#byId.set(info.id, session);
+      const session = this.#add(info, tracker, host);
       undo.push(() => this.close(info.id));
       const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', AGENTTERM_HOOKS: this.#hooks.address(info.id) ?? '' };
       delete env.ELECTRON_RUN_AS_NODE;
-      await session.start({ shell, command: launch, env });
+      await session.start({ command: launch, env });
       this.#store.save(info);
       this.#plans.watch(shell);
       return info;
@@ -403,13 +513,19 @@ class Sessions {
     this.#publishPrevious();
   }
 
-  async closeAll() {
+  // Ends every session. The app stops after this.
+  closeAll() { return this.#stop(id => this.close(id)); }
+
+  // Leaves running sessions to the PTY host, where the next start finds them. The app stops after this.
+  detachAll() { return this.#stop((id, session) => (session.isRunning ? session.detach() : this.close(id))); }
+
+  async #stop(leave) {
     this.#closing = true;
     this.#plans.stop();
     this.#hooks.close();
     if (!this.#hostPromise) return;
     const host = await this.#hostPromise;
-    await Promise.allSettled([...this.#byId.keys()].map(id => this.close(id)));
+    await Promise.allSettled([...this.#byId].map(([id, session]) => leave(id, session)));
     await host.close();
   }
 }

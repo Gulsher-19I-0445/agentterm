@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:previous', 'session:plans', 'session:status', 'session:usage']);
+const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:previous', 'session:reattached', 'session:plans', 'session:status', 'session:usage']);
 
 contextBridge.exposeInMainWorld('api', {
   listShells: () => ipcRenderer.invoke('shells:list'),
@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('api', {
   planHooks: agent => ipcRenderer.invoke('hooks:plan', agent),
   applyHooks: (agent, shown) => ipcRenderer.invoke('hooks:apply', { agent, shown }),
   createSession: opts => ipcRenderer.invoke('session:create', opts),
+  showAllSessions: () => ipcRenderer.invoke('session:showAll'),
+  endSessionsAndQuit: () => ipcRenderer.send('app:endSessions'),
   previousSessions: () => ipcRenderer.invoke('session:previous'),
   resumeSession: id => ipcRenderer.invoke('session:resume', id),
   forgetSession: id => ipcRenderer.invoke('session:forget', id),

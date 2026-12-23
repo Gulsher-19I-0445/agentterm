@@ -29,6 +29,7 @@ AgentTerm is built around three problems with running several coding agents at o
 | Per-session changes (C1) | Works in worktree, shared-folder and non-git modes | Telling apart two sessions that write to one shared folder at the same moment, unless the agent has hooks and wrote with its own edit tool |
 | Hook setup (E2, M4) | Installs, removes and sets status and file ownership | Turn boundaries for C5 |
 | Windows shells (G1) | Done | |
+| Sessions that survive restarts (A5, M2) | Done | |
 | Workspaces per project (A7, M2) | Done | |
 | Usage meter (E4, M2) | Done for Claude Code and Copilot CLI | |
 | Edit markdown in place (B7, M2) | Done | |
@@ -110,7 +111,7 @@ Task progress from checklists (B8), mark files as reviewed (C4), fan out and com
 
 ## Architecture
 
-- **Separate PTY host process.** PTYs run outside the UI and talk to it over a local socket. Surviving restarts (A5) and SSH/WSL sessions (G2) both depend on this. The host is in place. Until A5, closing the window still ends its sessions.
+- **Separate PTY host process.** PTYs run outside the UI and talk to it over a local socket. Surviving restarts (A5) and SSH/WSL sessions (G2) both depend on this. The host is in place.
 - **One adapter per agent.** Each adapter knows its CLI's resume command, plan folder, transcript format, hook setup and usage data. Agent-specific code stays there.
 - **One feedback path.** Comments on specs (B5) and diffs (D4) share a comment model and a single "send to agent" route.
 - **Plain terminal first.** PTY mode is always the default and the fallback. ACP (E1) and hooks (E2) only add precision.

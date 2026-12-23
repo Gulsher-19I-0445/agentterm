@@ -10,18 +10,20 @@ CONSTANTS
   Ids,               \* sessions the user may start
   MaxStarts,         \* how many times the app may be started
   RefusesWhenClosing,\* Sessions.create gives up if closeAll() has begun
-  EndsLeftoversFirst,\* main.js awaits sessions.endLeftovers() before createWindow()
-  KillsRunning,      \* Sessions.#use kills every id in host.running
+  ReattachesFirst,   \* main.js awaits sessions.reattach() before createWindow()
+  ListsRunning,      \* Sessions.#use lists every program in host.running
   KillsOnClose,      \* Session.dispose calls host.kill
   ClosesEach,        \* Sessions.closeAll closes every session before host.close()
   HostCanStall       \* PtyHost.find can give up (REPLY_TIMEOUT_MS) on a host that is alive
 
 VARIABLES
-  ui,       \* "off", "starting" (in endLeftovers), "open", "closing" (in closeAll), "disposing" (closeAll, sessions closed)
-  exit,     \* how the UI last ended: "never", "closed", "crashed"
+  ui,       \* "off", "starting" (in reattach), "open", "closing" (in #stop), "disposing" (#stop, sessions left)
+  ending,   \* the user chose End All Sessions and Quit (closeAll), not only to close the window (detachAll)
+  kept,     \* the sessions in the list when the window was closed
+  exit,     \* how the UI last ended: "never", "closed", "ended", "crashed"
   starts,
   promise,  \* Sessions.#hostPromise: "none", "opening", "ready"
-  waiters,  \* who awaits #hostPromise, in the order they will resume: session ids and "closeAll"
+  waiters,  \* who awaits #hostPromise, in the order they will resume: session ids and "stop"
   sock,     \* the UI's socket: "none", "open", "dead" (host gone, 'close' event not yet handled)
   create,   \* Sessions.create per id: "no", "tracking" (git and tracker), "connecting" (await #host()), "spawned", "over"
   byId,     \* Sessions.#byId: the sessions the UI can show and close
@@ -30,11 +32,11 @@ VARIABLES
   pty,      \* the host's `ptys`
   stray     \* PTYs of a stalled host whose address was overwritten
 
-vars == <<ui, exit, starts, promise, waiters, sock, create, byId, host, pipe, pty, stray>>
-uiVars == <<promise, waiters, sock, create, byId>>
+vars == <<ui, ending, kept, exit, starts, promise, waiters, sock, create, byId, host, pipe, pty, stray>>
+uiVars == <<promise, waiters, sock, create, byId, ending, kept>>
 
 Init ==
-  /\ ui = "off" /\ exit = "never" /\ starts = 0
+  /\ ui = "off" /\ exit = "never" /\ starts = 0 /\ ending = FALSE /\ kept = {}
   /\ promise = "none" /\ waiters = <<>> /\ sock = "none"
   /\ create = [i \in Ids |-> "no"] /\ byId = {}
   /\ host = "none" /\ pipe = <<>> /\ pty = {} /\ stray = {}
@@ -43,6 +45,8 @@ Msg(type, id) == [type |-> type, id |-> id]
 RECURSIVE Kills(_)
 Kills(S) == IF S = {} THEN <<>> ELSE LET i == CHOOSE x \in S : TRUE IN <<Msg("kill", i)>> \o Kills(S \ {i})
 Send(msgs) == pipe' = IF sock = "open" THEN pipe \o msgs ELSE pipe
+
+HowEnded(all) == IF all THEN "ended" ELSE "closed"
 
 Running == ui \in {"open", "closing", "disposing"}
 \* Waiters of a settled promise resume as microtasks, before the UI handles any other event.
@@ -60,42 +64,43 @@ Gone(how) ==
 StartApp == \* main.js app.whenReady
   /\ ui = "off" /\ starts < MaxStarts
   /\ starts' = starts + 1
-  /\ ui' = IF EndsLeftoversFirst THEN "starting" ELSE "open"
+  /\ ui' = IF ReattachesFirst THEN "starting" ELSE "open"
   /\ UNCHANGED <<exit, uiVars, host, pipe, pty, stray>>
 
-\* Sessions.endLeftovers. The host answers `hello` only after what the dead UI had sent (SKILL.md, assumption 1).
-EndLeftovers ==
+\* Sessions.reattach. A program that exits while its tracker is reopened is not listed, which breaks no rule.
+\* The host answers `hello` only after what the dead UI had sent (SKILL.md, assumption 1).
+Reattach ==
   /\ ui = "starting" /\ ui' = "open"
-  /\ \/ /\ host = "none" /\ UNCHANGED <<promise, sock, pipe>>
+  /\ \/ /\ host = "none" /\ UNCHANGED <<promise, sock, pipe, byId>>
      \/ /\ host = "up" /\ pipe = <<>>
-        /\ promise' = "ready" /\ sock' = "open"
-        /\ pipe' = IF KillsRunning THEN Kills(pty) ELSE <<>>
-     \/ /\ host = "up" /\ HostCanStall /\ UNCHANGED <<promise, sock, pipe>> \* find() returned null
-  /\ UNCHANGED <<exit, starts, waiters, create, byId, host, pty, stray>>
+        /\ promise' = "ready" /\ sock' = "open" /\ UNCHANGED pipe
+        /\ byId' = IF ListsRunning THEN pty ELSE {}
+     \/ /\ host = "up" /\ HostCanStall /\ UNCHANGED <<promise, sock, pipe, byId>> \* find() returned null
+  /\ UNCHANGED <<ending, kept, exit, starts, waiters, create, host, pty, stray>>
 
-CloseWindow == \* main.js window-all-closed, Sessions.closeAll up to its first await
-  /\ ui = "open" /\ Idle
-  /\ \/ promise = "none" /\ Gone("closed")
-     \/ promise # "none" /\ ui' = "closing" /\ waiters' = Append(waiters, "closeAll")
+CloseWindow(all) == \* main.js window-all-closed, Sessions.#stop up to its first await
+  /\ ui = "open" /\ Idle /\ ending' = all /\ kept' = byId
+  /\ \/ promise = "none" /\ Gone(HowEnded(all))
+     \/ promise # "none" /\ ui' = "closing" /\ waiters' = Append(waiters, "stop")
         /\ UNCHANGED <<exit, promise, sock, create, byId>>
   /\ UNCHANGED <<starts, host, pipe, pty, stray>>
 
-CloseAllSessions == \* Sessions.closeAll: Promise.allSettled([...byId.keys()].map(close))
-  /\ ui = "closing" /\ promise = "ready" /\ waiters # <<>> /\ Head(waiters) = "closeAll"
-  /\ Send(IF ClosesEach /\ KillsOnClose THEN Kills(byId) ELSE <<>>)
+LeaveSessions == \* Sessions.#stop: Promise.allSettled of close for every session, or of detach, which kills nothing
+  /\ ui = "closing" /\ promise = "ready" /\ waiters # <<>> /\ Head(waiters) = "stop"
+  /\ Send(IF ending /\ ClosesEach /\ KillsOnClose THEN Kills(byId) ELSE <<>>)
   /\ IF ClosesEach /\ byId # {}
-     THEN /\ ui' = "disposing" /\ byId' = {} /\ waiters' = Tail(waiters) \* waits for tracker.dispose()
+     THEN /\ ui' = "disposing" /\ byId' = {} /\ waiters' = Tail(waiters) \* waits for tracker.dispose() or settle()
           /\ UNCHANGED <<exit, promise, sock, create>>
-     ELSE Gone("closed") \* nothing to wait for, so no other event can run before host.close()
-  /\ UNCHANGED <<starts, host, pty, stray>>
+     ELSE Gone(HowEnded(ending)) \* nothing to wait for, so no other event can run before host.close()
+  /\ UNCHANGED <<ending, kept, starts, host, pty, stray>>
 
-QuitApp == \* Sessions.closeAll: every tracker is disposed, host.close(); then app.quit()
-  /\ ui = "disposing" /\ Idle /\ Gone("closed")
-  /\ UNCHANGED <<starts, host, pipe, pty, stray>>
+QuitApp == \* Sessions.#stop: every tracker is finished, host.close(); then app.quit()
+  /\ ui = "disposing" /\ Idle /\ Gone(HowEnded(ending))
+  /\ UNCHANGED <<ending, kept, starts, host, pipe, pty, stray>>
 
 CrashApp ==
   /\ ui # "off" /\ Gone("crashed")
-  /\ UNCHANGED <<starts, host, pipe, pty, stray>>
+  /\ UNCHANGED <<ending, kept, starts, host, pipe, pty, stray>>
 
 ---------------------------------------------------------------------------
 \* UI: sessions
@@ -103,14 +108,14 @@ CrashApp ==
 StartSession(i) == \* Sessions.create, up to the git and tracker awaits
   /\ ui = "open" /\ Idle /\ create[i] = "no"
   /\ create' = [create EXCEPT ![i] = "tracking"]
-  /\ UNCHANGED <<ui, exit, starts, promise, waiters, sock, byId, host, pipe, pty, stray>>
+  /\ UNCHANGED <<ui, ending, kept, exit, starts, promise, waiters, sock, byId, host, pipe, pty, stray>>
 
 AskForHost(i) == \* Sessions.create: `await this.#host()`
   /\ Running /\ Idle /\ create[i] = "tracking"
   /\ create' = [create EXCEPT ![i] = "connecting"]
   /\ promise' = IF promise = "none" THEN "opening" ELSE promise
   /\ waiters' = Append(waiters, i)
-  /\ UNCHANGED <<ui, exit, starts, sock, byId, host, pipe, pty, stray>>
+  /\ UNCHANGED <<ui, ending, kept, exit, starts, sock, byId, host, pipe, pty, stray>>
 
 SpawnSession(i) == \* Sessions.create: byId.set, then session.start -> host.spawn, with no await between
   /\ Running /\ promise = "ready" /\ waiters # <<>> /\ Head(waiters) = i
@@ -118,35 +123,35 @@ SpawnSession(i) == \* Sessions.create: byId.set, then session.start -> host.spaw
   /\ IF RefusesWhenClosing /\ ui # "open"
      THEN /\ create' = [create EXCEPT ![i] = "over"] /\ UNCHANGED <<byId, pipe>>
      ELSE /\ create' = [create EXCEPT ![i] = "spawned"] /\ byId' = byId \cup {i} /\ Send(<<Msg("spawn", i)>>)
-  /\ UNCHANGED <<ui, exit, starts, promise, sock, host, pty, stray>>
+  /\ UNCHANGED <<ui, ending, kept, exit, starts, promise, sock, host, pty, stray>>
 
 CloseSession(i) == \* ipc session:kill -> Sessions.close -> Session.dispose
   /\ ui = "open" /\ Idle /\ i \in byId
   /\ byId' = byId \ {i}
   /\ Send(IF KillsOnClose THEN <<Msg("kill", i)>> ELSE <<>>)
-  /\ UNCHANGED <<ui, exit, starts, promise, waiters, sock, create, host, pty, stray>>
+  /\ UNCHANGED <<ui, ending, kept, exit, starts, promise, waiters, sock, create, host, pty, stray>>
 
 HostOpens == \* PtyHost.open, then Sessions.#use
   /\ Running /\ promise = "opening"
   /\ promise' = "ready" /\ sock' = "open" /\ host' = "up"
-  /\ \/ /\ pipe = <<>> /\ pipe' = IF KillsRunning THEN Kills(pty) ELSE <<>>
-        /\ UNCHANGED <<pty, stray>>
+  /\ \/ /\ pipe = <<>> /\ byId' = IF ListsRunning THEN byId \cup pty ELSE byId
+        /\ UNCHANGED <<pipe, pty, stray>>
      \/ /\ HostCanStall /\ host = "up" /\ pipe = <<>> \* find() returned null: a second host replaces the first
-        /\ stray' = stray \cup pty /\ pty' = {} /\ pipe' = <<>>
-  /\ UNCHANGED <<ui, exit, starts, waiters, create, byId>>
+        /\ stray' = stray \cup pty /\ pty' = {} /\ pipe' = <<>> /\ UNCHANGED byId
+  /\ UNCHANGED <<ui, ending, kept, exit, starts, waiters, create>>
 
-HostFailsToOpen == \* #host()'s catch. Everyone waiting is rejected, and closeAll's rejection quits the app
+HostFailsToOpen == \* #host()'s catch. Everyone waiting is rejected, and #stop's rejection quits the app
   /\ Running /\ promise = "opening"
-  /\ IF ui = "closing" THEN Gone("closed")
+  /\ IF ui = "closing" THEN Gone(HowEnded(ending))
      ELSE /\ promise' = "none" /\ waiters' = <<>>
           /\ create' = [i \in Ids |-> IF create[i] = "connecting" THEN "over" ELSE create[i]]
           /\ UNCHANGED <<ui, exit, sock, byId>>
-  /\ UNCHANGED <<starts, host, pipe, pty, stray>>
+  /\ UNCHANGED <<ending, kept, starts, host, pipe, pty, stray>>
 
 HostLost == \* the socket's 'close' event -> 'lost' in Sessions.#use
   /\ Running /\ Idle /\ sock = "dead"
   /\ sock' = "none" /\ promise' = "none"
-  /\ UNCHANGED <<ui, exit, starts, waiters, create, byId, host, pipe, pty, stray>>
+  /\ UNCHANGED <<ui, ending, kept, exit, starts, waiters, create, byId, host, pipe, pty, stray>>
 
 ---------------------------------------------------------------------------
 \* PTY host
@@ -168,14 +173,14 @@ HostExitsUnused == \* host/host.js exitWhenUnused
 HostCrashes ==
   /\ host = "up" /\ host' = "none" /\ pty' = {} /\ pipe' = <<>>
   /\ sock' = IF sock = "open" THEN "dead" ELSE sock
-  /\ UNCHANGED <<ui, exit, starts, promise, waiters, create, byId, stray>>
+  /\ UNCHANGED <<ui, ending, kept, exit, starts, promise, waiters, create, byId, stray>>
 
 NoStartsLeft == \* the end of the model, not of the app. Without it the end looks like a deadlock
   /\ ui = "off" /\ starts = MaxStarts /\ UNCHANGED vars
 
 ---------------------------------------------------------------------------
 Next ==
-  \/ StartApp \/ EndLeftovers \/ CloseWindow \/ CloseAllSessions \/ QuitApp \/ CrashApp
+  \/ StartApp \/ Reattach \/ CloseWindow(TRUE) \/ CloseWindow(FALSE) \/ LeaveSessions \/ QuitApp \/ CrashApp
   \/ HostOpens \/ HostFailsToOpen \/ HostLost
   \/ HostHandlesMessage \/ HostExitsUnused \/ HostCrashes \/ NoStartsLeft
   \/ \E i \in Ids : StartSession(i) \/ AskForHost(i) \/ SpawnSession(i) \/ CloseSession(i) \/ ProgramExits(i)
@@ -186,8 +191,11 @@ Spec == Init /\ [][Next]_vars
 Agents == pty \cup stray
 Settled == pipe = <<>> /\ Idle \* nothing sent is still on its way
 
-\* After the user closes the window, no agent is running.
-ClosingEndsEveryAgent == (ui = "off" /\ exit = "closed" /\ Settled) => Agents = {}
+\* After the user ends all sessions, no agent is running.
+EndingEndsEveryAgent == (ui = "off" /\ exit = "ended" /\ Settled) => Agents = {}
+
+\* After the user closes the window, only agents that were in its list are running.
+ClosedWindowStartsNothing == (ui = "off" /\ exit = "closed" /\ Settled) => Agents \subseteq kept
 
 \* While the window is open, every running agent is in the session list.
 OpenWindowShowsEveryAgent == (ui = "open" /\ Settled) => Agents \subseteq byId

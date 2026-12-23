@@ -86,7 +86,7 @@ const panes = (() => {
   // Gives each visible terminal, and the program in it, the size of its pane.
   function fit() {
     for (const s of shown()) {
-      if (!s.pane.offsetWidth) continue;
+      if (!s.pane.offsetWidth || s.isRestoring) continue;
       s.fit.fit();
       api.resize(s.info.id, s.term.cols, s.term.rows);
     }

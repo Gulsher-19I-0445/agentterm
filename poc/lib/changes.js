@@ -27,6 +27,23 @@ async function readVersion(abs) {
   }
 }
 
+// ---------- what a session's changes are compared with ----------
+// It is kept in a folder, so that tracking can continue after the app was closed.
+
+async function openDir(dir) {
+  if (!dir) return fsp.mkdtemp(path.join(os.tmpdir(), 'agentterm-'));
+  await fsp.mkdir(dir, { recursive: true });
+  return dir;
+}
+
+const saveBase = (dir, base) => fsp.writeFile(path.join(dir, 'base.json'), JSON.stringify(base));
+
+// Null when the folder is new.
+async function readBase(dir) {
+  try { return JSON.parse(await fsp.readFile(path.join(dir, 'base.json'), 'utf8')); }
+  catch (err) { if (err.code === 'ENOENT') return null; throw err; }
+}
+
 // ---------- git repos ----------
 // Each check writes the working tree as a git tree and compares it with the tree written at the start.
 // The index and new objects live in a temp folder, so the user's index, stash and object store are untouched.
@@ -37,16 +54,16 @@ const fingerprint = async abs => {
   return stat?.isFile() ? { size: stat.size, key: `${stat.size}:${stat.mtimeMs}` } : null;
 };
 
-async function trackGit(root) {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'agentterm-'));
+async function trackGit(root, dir) {
+  dir = await openDir(dir);
   let checking = Promise.resolve();
   const dispose = async () => {
     await checking.catch(() => {}); // git must not be writing here while the folder is deleted
     await fsp.rm(dir, { recursive: true, force: true, maxRetries: 5 });
   };
   try {
-    const { changes, original } = await openGitTracker(root, dir);
-    return { changes: () => (checking = changes()), original, dispose };
+    const { changes, original, isContinued } = await openGitTracker(root, dir);
+    return { changes: () => (checking = changes()), original, isContinued, settle: () => checking.catch(() => {}), dispose };
   } catch (err) {
     await dispose();
     throw err;
@@ -62,8 +79,12 @@ async function openGitTracker(root, dir) {
     GIT_ALTERNATE_OBJECT_DIRECTORIES: objects,
     GIT_OPTIONAL_LOCKS: '0',
   };
-  await fsp.mkdir(env.GIT_OBJECT_DIRECTORY);
-  if (fs.existsSync(index)) await fsp.copyFile(index, env.GIT_INDEX_FILE); // reuses its file hashes
+  const saved = await readBase(dir);
+  if (saved) await fsp.rm(`${env.GIT_INDEX_FILE}.lock`, { force: true }); // git was cut off when the app stopped
+  else {
+    await fsp.mkdir(env.GIT_OBJECT_DIRECTORY);
+    if (fs.existsSync(index)) await fsp.copyFile(index, env.GIT_INDEX_FILE); // reuses its file hashes
+  }
 
   const everything = ['.', ...[...IGNORE_DIRS].filter(name => name !== '.git').map(name => `:(exclude,glob)**/${name}/**`)];
 
@@ -91,10 +112,12 @@ async function openGitTracker(root, dir) {
     return { tree: (await git(root, ['write-tree'], { env })).trim(), loose: await unindexed() };
   }
 
-  const base = await writeTree();
+  const base = saved ? { tree: saved.tree, loose: new Map(saved.loose) } : await writeTree();
+  if (!saved) await saveBase(dir, { tree: base.tree, loose: [...base.loose] });
   const inBase = rel => git(root, ['cat-file', '-e', `${base.tree}:${rel}`], { env }).then(() => true, () => false);
 
   return {
+    isContinued: Boolean(saved),
     async changes() {
       const now = await writeTree();
       const out = await git(root, ['diff-tree', '-r', '--no-renames', '--name-status', '-z', base.tree, now.tree], { env });
@@ -141,10 +164,40 @@ async function walk(root, limit, onFile) {
   return count >= limit;
 }
 
-async function trackSnapshot(root, { limit = MAX_SNAPSHOT_FILES } = {}) {
+// The files' contents are kept one after another in one file, and the baseline says where each one is.
+async function copyFiles(root, limit, dir) {
   const startedAt = Date.now();
-  const baseline = new Map();
-  const truncated = await walk(root, limit, async (rel, abs) => baseline.set(rel, await readVersion(abs)));
+  const files = [];
+  const copy = await fsp.open(path.join(dir, 'contents'), 'w');
+  try {
+    let at = 0;
+    const truncated = await walk(root, limit, async (rel, abs) => {
+      const { content, ...version } = await readVersion(abs);
+      files.push([rel, content ? { ...version, at, length: content.length } : version]);
+      if (!content?.length) return;
+      await copy.write(content, 0, content.length, at);
+      at += content.length;
+    });
+    return { startedAt, truncated, files };
+  } finally { await copy.close(); }
+}
+
+async function trackSnapshot(root, dir, { limit = MAX_SNAPSHOT_FILES } = {}) {
+  dir = await openDir(dir);
+  const saved = await readBase(dir);
+  const base = saved ?? await copyFiles(root, limit, dir);
+  if (!saved) await saveBase(dir, base);
+  const { startedAt, truncated } = base;
+  const baseline = new Map(base.files);
+
+  // The version at the start, with its content.
+  async function original(rel) {
+    const { at, length, ...version } = baseline.get(rel) ?? { exists: false };
+    if (at === undefined) return version;
+    const contents = await fsp.open(path.join(dir, 'contents'));
+    try { return { ...version, content: (await contents.read(Buffer.alloc(length), 0, length, at)).buffer }; }
+    finally { await contents.close(); }
+  }
 
   async function statusOf(rel, abs) {
     const before = baseline.get(rel);
@@ -152,12 +205,13 @@ async function trackSnapshot(root, { limit = MAX_SNAPSHOT_FILES } = {}) {
     if (!stat) return null;
     if (!before?.exists) return truncated && stat.birthtimeMs < startedAt ? null : 'A'; // past the limit, not new
     if (stat.mtimeMs === before.mtime && stat.size === before.size) return null;
-    const now = await readVersion(abs);
-    return before.content && now.content && before.content.equals(now.content) ? null : 'M';
+    const [then, now] = await Promise.all([original(rel), readVersion(abs)]);
+    return then.content && now.content && then.content.equals(now.content) ? null : 'M';
   }
 
   return {
     truncated,
+    isContinued: Boolean(saved),
     async changes() {
       const changes = [];
       await walk(root, limit, async (rel, abs) => {
@@ -169,8 +223,9 @@ async function trackSnapshot(root, { limit = MAX_SNAPSHOT_FILES } = {}) {
       }
       return changes.sort(byPath);
     },
-    original: async rel => baseline.get(rel) || { exists: false },
-    dispose: async () => baseline.clear(),
+    original,
+    settle: async () => {},
+    dispose: () => fsp.rm(dir, { recursive: true, force: true, maxRetries: 5 }),
   };
 }
 
@@ -184,6 +239,15 @@ class Ownership {
   #sure = new Set(); // the part of #mine that no other session could have written
   #others = new Set();
   #reported = new Set(); // the part of #others that another agent reported
+
+  constructor(saved = {}) {
+    this.#mine = new Set(saved.mine);
+    this.#sure = new Set(saved.sure);
+    this.#others = new Set(saved.others);
+    this.#reported = new Set(saved.reported);
+  }
+
+  toJSON() { return { mine: [...this.#mine], sure: [...this.#sure], others: [...this.#others], reported: [...this.#reported] }; }
 
   written(rel, { active, othersActive }) {
     if (active && !(othersActive && this.#reported.has(rel))) {

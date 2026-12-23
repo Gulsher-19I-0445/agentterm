@@ -13,6 +13,7 @@ const { PtyHost } = require(path.join(POC, 'host', 'client'));
 
 const USAGE = `node drive.js <command> [--run NAME]        NAME defaults to "default"
   launch                                   start the app on a new demo repo; prints its paths
+  restart [--crash]                        close the window, or end the app's process, and open the app again
   doctor                                   read-only: is this instance worth driving?
   session AGENT [--command C] [--isolate]  start a session through the New Agent Session dialog
   click SELECTOR [--text T] [--ctrl]       click the first visible match (containing T)
@@ -223,6 +224,14 @@ async function launch(paths) {
   fs.mkdirSync(paths.scratch, { recursive: true });
   fs.mkdirSync(paths.evidence, { recursive: true });
   makeRepo(paths.repo);
+  try { await openApp(paths, () => /New Shell session/.test(document.querySelector('#welcome').innerText)); }
+  catch (err) { await stop(paths); throw err; }
+  const { pid } = JSON.parse(fs.readFileSync(paths.state, 'utf8'));
+  return `Ready. pid ${pid}\nrepo      ${paths.repo}\nprofile   ${paths.profile}\nclaude    ${paths.claude}\ncopilot   ${paths.copilot}\nevidence  ${paths.evidence}`;
+}
+
+async function openApp(paths, isReady) {
+  fs.rmSync(path.join(paths.profile, 'DevToolsActivePort'), { force: true }); // names the port of the last run
   const env = { ...process.env, POC_DEBUG: '1', CLAUDE_CONFIG_DIR: paths.claude, COPILOT_HOME: paths.copilot, CODEX_HOME: paths.codex }; // not the user's own agents
   for (const name of ['ELECTRON_RUN_AS_NODE', 'POC_SCRIPT', 'POC_SCREENSHOT']) delete env[name];
   const log = fs.openSync(path.join(paths.evidence, 'app.log'), 'a');
@@ -237,11 +246,15 @@ async function launch(paths) {
     if (!alive(child.pid)) throw new Error(`The app exited. See ${path.join(paths.evidence, 'app.log')}`);
     const page = await connect(paths).catch(() => null);
     if (!page) return false;
-    try { return /New Shell session/.test(await visibleText(page, '#welcome')); } finally { page.close(); }
+    try { return await evaluate(page, isReady); } finally { page.close(); }
   };
-  try { await until(ready, 40000, 'the welcome page'); }
-  catch (err) { await stop(paths); throw err; }
-  return `Ready. pid ${child.pid}\nrepo      ${paths.repo}\nprofile   ${paths.profile}\nclaude    ${paths.claude}\ncopilot   ${paths.copilot}\nevidence  ${paths.evidence}`;
+  await until(ready, 40000, 'the app to load');
+}
+
+async function restart(paths, { crash }) {
+  const how = await closeApp(paths, crash);
+  await openApp(paths, () => /agent CLIs detected/.test(document.querySelector('#statusRight').innerText) || Boolean(document.querySelector('#sessionList [data-id]')));
+  return `${how} It is open again.`;
 }
 
 async function doctor(paths) {
@@ -293,19 +306,22 @@ async function evidence(page, paths, name) {
   return `${file}.png\n${file}.txt`;
 }
 
-async function stop(paths) {
-  if (!fs.existsSync(paths.state)) return 'Nothing to stop.';
+async function closeApp(paths, crash = false) {
   const { pid } = JSON.parse(fs.readFileSync(paths.state, 'utf8'));
   const page = await connect(paths).catch(() => null);
-  let how = 'It was not running.';
-  if (page) { // only a window that is ours is closed, so a reused process id is never touched
-    await evaluate(page, () => { setTimeout(() => window.close()); }).catch(() => {}); // it may close before it answers
-    page.close();
-    how = await until(() => !alive(pid), 15000, 'exit').then(() => 'It closed by itself.', () => { process.kill(pid); return 'It did not close, so it was ended.'; });
-  }
+  if (!page) return 'It was not running.'; // only a window that is ours is closed, so a reused process id is never touched
+  if (crash) { page.close(); process.kill(pid); await until(() => !alive(pid), 15000, 'exit'); return 'It was ended.'; }
+  await evaluate(page, () => { setTimeout(() => window.close()); }).catch(() => {}); // it may close before it answers
+  page.close();
+  return until(() => !alive(pid), 15000, 'exit').then(() => 'It closed by itself.', () => { process.kill(pid); return 'It did not close, so it was ended.'; });
+}
+
+async function stop(paths) {
+  if (!fs.existsSync(paths.state)) return 'Nothing to stop.';
+  const how = await closeApp(paths);
   const host = await PtyHost.find(paths.profile); // it exits by itself 10 s after its last PTY and client are gone
   if (host) {
-    host.running.forEach(id => host.kill(id));
+    host.running.forEach(({ id }) => host.kill(id));
     await host.close();
   }
   fs.rmSync(paths.scratch, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 });
@@ -331,11 +347,11 @@ const IN_PAGE = {
   },
   evidence: (page, [name], _options, paths) => evidence(page, paths, name),
 };
-const WHOLE_RUN = { launch, doctor, stop };
-const ARITY = { session: 1, click: 1, select: 1, 'click-term': 1, fill: 2, type: 1, press: 1, read: 1, wait: 2, evidence: 1, launch: 0, doctor: 0, stop: 0 };
+const WHOLE_RUN = { launch, restart, doctor, stop };
+const ARITY = { session: 1, click: 1, select: 1, 'click-term': 1, fill: 2, type: 1, press: 1, read: 1, wait: 2, evidence: 1, launch: 0, restart: 0, doctor: 0, stop: 0 };
 
 function parse(argv) {
-  const flags = new Set(['ctrl', 'enter', 'isolate']);
+  const flags = new Set(['ctrl', 'enter', 'isolate', 'crash']);
   const values = new Set(['run', 'text', 'command', 'timeout']);
   const args = [];
   const options = {};
@@ -355,7 +371,7 @@ function parse(argv) {
   const paths = runPaths(options.run || 'default');
   let outcome;
   try {
-    if (WHOLE_RUN[command]) outcome = await WHOLE_RUN[command](paths);
+    if (WHOLE_RUN[command]) outcome = await WHOLE_RUN[command](paths, options);
     else {
       if (!fs.existsSync(paths.state)) throw new Error('No such run. Use launch');
       const page = await connect(paths);

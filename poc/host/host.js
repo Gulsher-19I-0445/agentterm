@@ -5,12 +5,15 @@
 const crypto = require('crypto');
 const net = require('net');
 const pty = require('@lydell/node-pty');
+const { Terminal } = require('@xterm/headless');
+const { SerializeAddon } = require('@xterm/addon-serialize');
 const { encode, onMessages } = require('./protocol');
 
 const { AGENTTERM_HOST_PIPE: pipe, AGENTTERM_HOST_TOKEN: token } = process.env;
+const SCROLLBACK = 10000; // lines, as many as the UI keeps
 const IDLE_EXIT_MS = 10000; // with no client and no PTY left there is nothing to host
 
-const ptys = new Map();
+const ptys = new Map(); // id -> { proc, screen, info, held }
 const clients = new Set();
 let idleTimer = null;
 
@@ -24,19 +27,53 @@ function exitWhenUnused() {
   if (!clients.size && !ptys.size) idleTimer = setTimeout(() => process.exit(0), IDLE_EXIT_MS);
 }
 
-function spawn({ id, file, args, cwd, env, cols, rows }) {
+// What a PTY has shown so far, for a UI that connects later. Replaying the raw output instead would repeat the
+// program's questions to the terminal, and the answers would reach it as typing.
+class Screen {
+  #term;
+  #serializer = new SerializeAddon();
+  #modes = new Map([[25, true], [1006, false], [1016, false]]); // cursor and mouse modes the serializer leaves out
+
+  constructor({ cols, rows }) {
+    this.#term = new Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true });
+    this.#term.loadAddon(this.#serializer);
+    for (const [final, isOn] of [['h', true], ['l', false]]) {
+      this.#term.parser.registerCsiHandler({ prefix: '?', final }, params => {
+        for (const mode of params) if (this.#modes.has(mode)) this.#modes.set(mode, isOn);
+        return false;
+      });
+    }
+  }
+
+  write(data) { this.#term.write(data); }
+
+  // The terminal parses later, so this waits its turn behind the output that came before it.
+  resize(cols, rows) { this.#term.write('', () => this.#term.resize(cols, rows)); }
+
+  read(done) {
+    this.#term.write('', () => {
+      const modes = [...this.#modes].map(([mode, isOn]) => `\x1b[?${mode}${isOn ? 'h' : 'l'}`).join('');
+      done({ cols: this.#term.cols, rows: this.#term.rows, screen: this.#serializer.serialize() + modes });
+    });
+  }
+}
+
+function spawn({ id, file, args, cwd, env, cols, rows, info }) {
   const proc = pty.spawn(file, args, { name: 'xterm-256color', cwd, env, cols, rows });
-  ptys.set(id, proc);
+  const entry = { proc, screen: new Screen({ cols, rows }), info, held: null };
+  ptys.set(id, entry);
+  const send = message => { if (entry.held) entry.held.push(message); else broadcast(message); };
   let announced = false;
   proc.onData(data => {
     // Windows has no process id to give until the console has connected.
-    if (!announced) broadcast({ type: 'started', id, pid: proc.pid });
+    if (!announced) send({ type: 'started', id, pid: proc.pid });
     announced = true;
-    broadcast({ type: 'data', id, data });
+    entry.screen.write(data);
+    send({ type: 'data', id, data });
   });
   proc.onExit(({ exitCode }) => {
     ptys.delete(id);
-    broadcast({ type: 'exit', id, exitCode });
+    send({ type: 'exit', id, exitCode });
     exitWhenUnused();
   });
 }
@@ -50,9 +87,24 @@ const handlers = {
       reply({ type: 'spawned', id: message.id, error: err.message });
     }
   },
-  write({ id, data }) { ptys.get(id)?.write(data); },
-  resize({ id, cols, rows }) { ptys.get(id)?.resize(cols, rows); },
-  kill({ id }) { ptys.get(id)?.kill(); },
+  // Replies with the screen. What the PTY does meanwhile is held back, so that it follows the screen it is not on.
+  attach({ id }, reply) {
+    const entry = ptys.get(id);
+    if (!entry) return reply({ type: 'attached', id, screen: '' });
+    entry.held ??= [];
+    entry.screen.read(found => {
+      reply({ type: 'attached', id, ...found });
+      const held = entry.held;
+      entry.held = null;
+      for (const message of held) broadcast(message);
+    });
+  },
+  write({ id, data }) { ptys.get(id)?.proc.write(data); },
+  resize({ id, cols, rows }) {
+    ptys.get(id)?.proc.resize(cols, rows);
+    ptys.get(id)?.screen.resize(cols, rows);
+  },
+  kill({ id }) { ptys.get(id)?.proc.kill(); },
 };
 
 function sameToken(given) {
@@ -70,7 +122,7 @@ const server = net.createServer(socket => {
     trusted = true;
     clients.add(socket);
     clearTimeout(idleTimer);
-    reply({ type: 'welcome', running: [...ptys.keys()] });
+    reply({ type: 'welcome', running: [...ptys].map(([id, { proc, info }]) => ({ id, pid: proc.pid, info })) });
   });
   socket.on('error', () => {});
   socket.on('close', () => { clients.delete(socket); exitWhenUnused(); });

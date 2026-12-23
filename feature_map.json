@@ -122,7 +122,7 @@
     },
     {
       "id": "A5", "title": "Sessions that survive restarts", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "L", "milestone": "M2", "status": "todo", "passes": false,
+      "priority": "must", "effort": "L", "milestone": "M2", "status": "done", "passes": true,
       "summary": "Agents keep running when the UI closes or updates, and the UI reattaches with scrollback.",
       "depends_on": [],
       "acceptance": [
@@ -131,7 +131,7 @@
         "Works on Windows without tmux or WSL"
       ],
       "inspiration": ["Agent Deck", "mulmoterminal"],
-      "notes": "See architecture_notes: design the PTY host process in M1 even though this feature lands in M2."
+      "notes": "Checked with the real Claude Code 2.1.357 and Copilot CLI 1.0.129 after closing and after killing the app. Closing the window now leaves agents running without asking; the palette has End All Sessions and Quit. For G5: the running PTY host keeps the old version's program file in use during an update."
     },
     {
       "id": "A6", "title": "Resume conversations", "group": "terminals", "pain_point": "P1",

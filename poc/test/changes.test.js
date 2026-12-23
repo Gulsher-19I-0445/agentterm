@@ -120,7 +120,7 @@ test('non-git folder past the limit: old files are never called added', async t 
   const root = tempDir(t);
   for (const name of ['a', 'b', 'c', 'd']) write(root, name, name);
   await new Promise(r => setTimeout(r, 30));
-  const tracker = await tracked(t, trackSnapshot(root, { limit: 2 }));
+  const tracker = await tracked(t, trackSnapshot(root, undefined, { limit: 2 }));
   assert.equal(tracker.truncated, true);
   fs.rmSync(path.join(root, 'a'));
   assert.deepEqual(await list(tracker), ['D a']);

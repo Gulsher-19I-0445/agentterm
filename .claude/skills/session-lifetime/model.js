@@ -11,7 +11,7 @@ const TLC = {
   sha256: '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88',
   file: path.join(os.homedir(), '.cache', 'agentterm-tla', 'tla2tools-1.7.4.jar'),
 };
-const RULES = ['ClosingEndsEveryAgent', 'OpenWindowShowsEveryAgent'];
+const RULES = ['EndingEndsEveryAgent', 'ClosedWindowStartsNothing', 'OpenWindowShowsEveryAgent'];
 
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 
@@ -38,10 +38,10 @@ const added = (before, after) => (after.match(/\bs\d\b/g) || []).filter(id => !b
 // What each action means to someone reading poc/. `id` is the session it is about.
 const STEPS = {
   StartApp: () => 'The user starts the app',
-  EndLeftovers: () => 'endLeftovers() finishes and the window opens',
-  CloseWindow: () => 'The user closes the window: closeAll() begins',
-  CloseAllSessions: () => 'closeAll() closes every session in #byId',
-  QuitApp: () => 'The trackers are disposed, closeAll() ends the socket and the app quits',
+  Reattach: () => 'reattach() finishes and the window opens',
+  CloseWindow: (_id, _message, { ending }) => (ending === 'TRUE' ? 'The user ends all sessions: closeAll() begins' : 'The user closes the window: detachAll() begins'),
+  LeaveSessions: (_id, _message, { ending }) => (ending === 'TRUE' ? 'closeAll() closes every session in #byId' : 'detachAll() lets go of every session in #byId'),
+  QuitApp: () => 'The trackers are finished, #stop() ends the socket and the app quits',
   CrashApp: () => 'The app crashes',
   StartSession: id => `The user starts session ${id}: create() waits for git and the tracker`,
   AskForHost: id => `${id}: git and the tracker are done, create() asks for the PTY host`,
@@ -66,7 +66,7 @@ function readTrace(output) {
     const before = states[i].vars;
     const old = new Map(sessionsIn(before.create));
     const id = sessionsIn(vars.create).find(([name, step]) => old.get(name) !== step)?.[0] ?? added(vars.byId + vars.pty, before.byId + before.pty)[0];
-    return STEPS[action](id, /type \|-> "(\w+)", id \|-> (\w+)/.exec(before.pipe));
+    return STEPS[action](id, /type \|-> "(\w+)", id \|-> (\w+)/.exec(before.pipe), vars);
   });
   const { pty, stray, byId } = states.at(-1).vars;
   return [...steps, `Now: agents running ${pty}${stray === '{}' ? '' : `, and in a host nobody can reach ${stray}`}; sessions the UI lists ${byId}`];
@@ -91,7 +91,7 @@ async function checkModel({ constants = {}, rules = RULES } = {}) {
     // TLC 1.7.4 can divide by zero in the statistics it prints after a complete search that found nothing.
     const complete = stdout.includes('No error has been found') || (/ArithmeticException\s*: Division by zero/.test(stdout) && /, 0 states left on queue/.test(stdout));
     if (!broken && !complete) throw new Error(`TLC failed:\n${stdout}`);
-    return { broken, states: Number(/(\d+) distinct states found/.exec(stdout)?.[1]), steps: broken ? readTrace(stdout) : [] };
+    return { broken, states: Number(/^\d+ states generated, (\d+) distinct states found/m.exec(stdout)?.[1]), steps: broken ? readTrace(stdout) : [] };
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
 }
 

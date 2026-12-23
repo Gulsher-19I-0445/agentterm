@@ -106,7 +106,8 @@ async function resumeSession(id) {
   renderSessionList();
 }
 
-function showSession(info) {
+// `restored` is { status, cols, rows, screen } for a session that ran before this window opened.
+function showSession(info, restored) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
   pane.innerHTML = '<div class="pane-title"></div><div class="term-body"></div>';
@@ -127,8 +128,13 @@ function showSession(info) {
 
   const ses = {
     info, term, fit, pane,
-    changes: [], othersChanges: [], plans: [], comments: [], usage: new Map(), showOthers: false, openTabs: [], activeTab: null, status: 'idle',
+    changes: [], othersChanges: [], plans: [], comments: [], usage: new Map(), showOthers: false, openTabs: [], activeTab: null, status: restored?.status ?? 'idle',
   };
+  if (restored?.screen) {
+    ses.isRestoring = true; // the screen only fits the size it was drawn for
+    term.resize(restored.cols, restored.rows);
+    term.write(restored.screen, () => { ses.isRestoring = false; panes.fit(); });
+  }
   state.sessions.set(info.id, ses);
   // Sessions of one project stay together.
   const last = state.order.findLastIndex(id => state.sessions.get(id).info.project === info.project);
@@ -149,8 +155,10 @@ function showSession(info) {
   panes.fit();
   term.focus();
 
-  const recent = store.get('recentFolders', []).filter(f => f !== info.folder);
-  store.set('recentFolders', [info.folder, ...recent].slice(0, 6));
+  if (!restored) {
+    const recent = store.get('recentFolders', []).filter(f => f !== info.folder);
+    store.set('recentFolders', [info.folder, ...recent].slice(0, 6));
+  }
   return ses;
 }
 
@@ -297,6 +305,7 @@ function renderStatus() {
     L.push(`<div class="item remote">${icon(s.info.agent.icon)} ${esc(s.info.name)}</div>`);
     if (s.info.branch) L.push(`<div class="item">${icon('git-branch')} ${esc(s.info.branch)}</div>`);
     if (s.info.worktree) L.push(`<div class="item clickable" data-reveal="${esc(s.info.worktree)}" title="${esc(s.info.worktree)}">${icon('worktree')} worktree</div>`);
+    if (s.info.trackedFromRestart) L.push(`<div class="item" title="What the files were like when this session began is not known any more">${icon('warning')} changes since restart only</div>`);
     if (s.info.mode === 'snapshot') L.push(`<div class="item" title="Not a git repo: changes are tracked against a snapshot taken at session start">${icon('eye')} ${s.info.truncated ? 'first 5000 files tracked' : 'snapshot tracking'}</div>`);
     R.push(usageMeter.statusItem(s));
     R.push(`<div class="item">${icon('diff')} ${s.changes.length} change${s.changes.length === 1 ? '' : 's'}</div>`);
@@ -574,6 +583,8 @@ api.on('session:status', ({ id, status }) => {
   renderTermTabs(); renderSessionList();
   if (id === state.activeId) renderStatus();
 });
+
+api.on('session:reattached', ({ info, ...restored }) => { if (!state.sessions.has(info.id)) showSession(info, restored); });
 
 api.on('session:previous', previous => { state.previous = previous; renderSessionList(); });
 
@@ -902,6 +913,7 @@ async function init() {
   [state.previous, state.hookAgents] = await Promise.all([api.previousSessions(), api.hookAgents()]);
   await loadPresets();
   renderAll();
+  await api.showAllSessions();
 }
 
 // Test hook used by POC_SCRIPT debug runs.

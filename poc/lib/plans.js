@@ -85,6 +85,8 @@ class PlanFolder {
       const line = lineage(run.pid, parentOf);
       return this.#sessions().find(s => line.includes(s.pid));
     }
+    const known = this.#sessions().find(({ conversation }) => conversation?.agent === this.#agentId && conversation.id === run.conversation);
+    if (known) return known;
     const linked = new Set([...this.#links.values()].map(link => link.sessionId));
     return likeliest(run, this.#agentId, this.#sessions(), s => linked.has(s.id));
   }
@@ -100,7 +102,7 @@ class Plans {
   #timers = new Set();
   #stopped = false;
 
-  // sessions() lists { id, agentId, cwd, root, startedAt, lastInput, pid, shell }.
+  // sessions() lists { id, agentId, cwd, root, startedAt, lastInput, pid, shell, conversation }.
   // publish(id, { files, touched }) runs whenever a session's plans change.
   // conversed(id, { agent, id }) runs at every check for a session with a conversation.
   // used(id, agentName, usage) runs at every check. The usage is null when it is not known.

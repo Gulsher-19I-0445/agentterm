@@ -10,14 +10,16 @@ const { replay } = require('./replay');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const COVERED = ['poc/main.js', 'poc/lib/sessions.js', 'poc/host/client.js', 'poc/host/host.js', 'poc/host/protocol.js'];
-const ENDS = 'ClosingEndsEveryAgent';
+const ENDS = 'EndingEndsEveryAgent';
+const STARTS = 'ClosedWindowStartsNothing';
 const SHOWS = 'OpenWindowShowsEveryAgent';
 
 // Each variant removes one thing the rules depend on, so a check that cannot fail is noticed.
 const VARIANTS = [
-  { name: 'create() does not refuse while closing', constants: { RefusesWhenClosing: 'FALSE' }, breaks: ENDS },
-  { name: 'main.js does not wait for endLeftovers()', constants: { EndsLeftoversFirst: 'FALSE' }, breaks: SHOWS },
-  { name: '#use does not kill host.running', constants: { KillsRunning: 'FALSE' }, breaks: SHOWS },
+  { name: 'create() does not refuse while all sessions end', constants: { RefusesWhenClosing: 'FALSE' }, rules: [ENDS], breaks: ENDS },
+  { name: 'create() does not refuse while the window closes', constants: { RefusesWhenClosing: 'FALSE' }, rules: [STARTS], breaks: STARTS },
+  { name: 'main.js does not wait for reattach()', constants: { ReattachesFirst: 'FALSE' }, breaks: SHOWS },
+  { name: '#use does not list host.running', constants: { ListsRunning: 'FALSE' }, breaks: SHOWS },
   { name: 'dispose() does not kill the PTY', constants: { KillsOnClose: 'FALSE' }, breaks: SHOWS },
   { name: 'closeAll() does not close each session', constants: { ClosesEach: 'FALSE' }, breaks: ENDS },
   { name: 'a live host can fail to answer in time (assumption 2)', constants: { HostCanStall: 'TRUE' }, breaks: SHOWS },
@@ -52,7 +54,7 @@ function changedSinceSync() {
   for (const { name, holds } of replays) report(holds, name);
 
   console.log('\nModel, every ordering');
-  report(!asIs.broken, asIs.broken ?? `both rules hold in all ${asIs.states} states`);
+  report(!asIs.broken, asIs.broken ?? `all rules hold in all ${asIs.states} states`);
   asIs.steps.forEach((step, i) => console.log(`         ${i + 1}. ${step}`));
   VARIANTS.forEach(({ name, breaks }, i) => report(variants[i].broken === breaks, `breaks as it should when: ${name}`));
 

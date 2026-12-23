@@ -9,10 +9,12 @@ const path = require('path');
 const POC = path.resolve(__dirname, '..', '..', '..', 'poc');
 const changes = require(path.join(POC, 'lib', 'changes'));
 const gates = new Map(); // repo -> { opened, disposed }: what trackGit and dispose wait for there, if anything
-changes.trackGit = async root => {
+changes.trackGit = async (root, dir) => {
   const gate = gates.get(root);
   await gate?.opened;
-  return { changes: async () => [], original: async () => ({ exists: false }), dispose: async () => { await gate?.disposed; } };
+  fs.mkdirSync(dir, { recursive: true });
+  const finish = async () => { await gate?.disposed; };
+  return { isContinued: true, changes: async () => [], original: async () => ({ exists: false }), settle: finish, dispose: finish };
 };
 const { PtyHost } = require(path.join(POC, 'host', 'client'));
 const { Sessions } = require(path.join(POC, 'lib', 'sessions')); // after the replacement above
@@ -26,7 +28,7 @@ async function running(dir) {
   const host = await PtyHost.find(dir);
   if (!host) return [];
   await host.close();
-  return host.running;
+  return host.running.map(({ id }) => id);
 }
 
 async function endsEveryAgent(dir) {
@@ -38,41 +40,68 @@ async function endsEveryAgent(dir) {
   return true;
 }
 
-// Each scenario ends in a state where no agent may be running.
+// The user starts session 2 and leaves while git is still reading the repo and session 1 is being left.
+async function leaveWhileStarting({ open, start, repo }, leave) {
+  const app = open();
+  const disposed = signal();
+  gates.set(repo, { disposed: disposed.promise });
+  const first = await start(app);
+  const opened = signal();
+  gates.set(repo, { opened: opened.promise });
+  const second = start(app).catch(() => {});
+  await sleep(500);
+  const left = leave(app);
+  await sleep(100);
+  opened.fire(); // git finishes for session 2
+  await Promise.race([second, sleep(2000)]);
+  disposed.fire(); // session 1 is finished with, and the app quits
+  await left;
+  return first.id;
+}
+
+const sameIds = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+
+// A scenario returns whether it holds, or nothing when it holds if every agent ends.
 const SCENARIOS = {
   'closing one session ends its agent': async ({ open, start }) => {
     const app = open();
     const { id } = await start(app);
     await app.close(id);
   },
-  'closing the window ends every agent': async ({ open, start }) => {
+  'ending all sessions ends every agent': async ({ open, start }) => {
     const app = open();
     await start(app);
     await start(app);
     await app.closeAll();
   },
-  'agents left by a crashed app end at the next start': async ({ dir, open, shell }) => {
-    const crashed = await PtyHost.open(dir);
-    await crashed.spawn({ id: 'left', cols: 80, rows: 24, env: process.env, file: shell.file, args: [], cwd: dir });
-    await crashed.close();
-    if (!(await running(dir)).length) throw new Error('The agent of the crashed app was not running');
-    await open().endLeftovers();
-  },
-  'a session still starting when the window closes does not start an agent': async ({ open, start, repo }) => {
+  'agents run on after the window closes, and the next start lists them': async ({ dir, open, start }) => {
     const app = open();
-    const disposed = signal();
-    gates.set(repo, { disposed: disposed.promise });
-    await start(app);                          // session 1 is running
-    const opened = signal();
-    gates.set(repo, { opened: opened.promise });
-    const second = start(app).catch(() => {}); // the user starts session 2; git is still reading the repo
-    await sleep(500);
-    const closed = app.closeAll();             // the user closes the window; session 1's tracker is cleaning up
-    await sleep(100);
-    opened.fire();                             // git finishes for session 2
-    await Promise.race([second, sleep(2000)]);
-    disposed.fire();                           // session 1 is cleaned up, and the app quits
-    await closed;
+    const ids = [(await start(app)).id, (await start(app)).id];
+    await app.detachAll();
+    if (!sameIds(await running(dir), ids)) return false;
+    const next = open();
+    await next.reattach();
+    const listed = ids.every(id => next.get(id));
+    await next.closeAll();
+    return listed && endsEveryAgent(dir);
+  },
+  'agents left by a crashed app are listed at the next start': async ({ dir, open, shell, repo }) => {
+    const crashed = await PtyHost.open(dir);
+    const info = { id: 'left', agent: { id: 'shell' }, command: '', shell, root: repo, cwd: repo, mode: 'git', startedAt: Date.now() };
+    await crashed.spawn({ id: 'left', info, cols: 80, rows: 24, env: process.env, file: shell.file, args: [], cwd: dir });
+    await crashed.close();
+    const next = open();
+    await next.reattach();
+    const listed = Boolean(next.get('left'));
+    await next.closeAll();
+    return listed && endsEveryAgent(dir);
+  },
+  'a session still starting when all sessions end does not start an agent': async context => {
+    await leaveWhileStarting(context, app => app.closeAll());
+  },
+  'a session still starting when the window closes does not start an agent': async context => {
+    const first = await leaveWhileStarting(context, app => app.detachAll());
+    return sameIds(await running(context.dir), [first]);
   },
 };
 
@@ -90,13 +119,12 @@ async function runScenario(scenario, shell) {
     return info;
   };
   try {
-    await scenario({ dir, repo, open, start, shell });
-    return await endsEveryAgent(dir);
+    return await scenario({ dir, repo, open, start, shell }) ?? await endsEveryAgent(dir);
   } finally {
     await Promise.allSettled(started.map(close => close())); // closeAll skips a session that started too late
     await Promise.allSettled(apps.map(app => app.closeAll()));
     const host = await PtyHost.find(dir);
-    if (host) { for (const id of host.running) host.kill(id); await host.close(); }
+    if (host) { for (const { id } of host.running) host.kill(id); await host.close(); }
     for (let attempt = 0; attempt < 50; attempt++) { // a shell that was just killed holds its folder for a moment
       try { fs.rmSync(base, { recursive: true, force: true }); break; } catch { await sleep(100); }
     }

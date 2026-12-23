@@ -73,6 +73,13 @@ class StatusTracker {
     this.#set({ busy: true });
   }
 
+  // Shows what a program had on screen before we were connected to it, which is not activity.
+  restore({ cols, rows, screen }) {
+    this.#term.resize(cols, rows);
+    this.#mute(REPAINT_MS);
+    this.output(screen);
+  }
+
   input(data) {
     if (TERMINAL_REPORT.test(data)) return;
     this.#mute(ECHO_MS);

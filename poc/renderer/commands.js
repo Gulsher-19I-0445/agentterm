@@ -9,6 +9,7 @@ const COMMANDS = [
   { id: 'palette', title: 'Show All Commands', keys: 'Ctrl+Shift+P', run: () => showPalette() },
   { id: 'new', title: 'New Agent Session…', keys: 'Ctrl+Shift+N', run: () => openDialog() },
   { id: 'close', title: 'Close Session', keys: 'Ctrl+Shift+W', when: hasSession, run: () => closeSession(state.activeId) },
+  { id: 'endAll', title: 'End All Sessions and Quit', run: () => api.endSessionsAndQuit() },
   { id: 'rename', title: 'Rename Session…', when: hasSession, run: () => renameSession() },
   { id: 'previousSessions', title: 'Show or Hide Previous Sessions', when: () => state.previous.length > 0, run: () => togglePrevious() },
   { id: 'next', title: 'Next Session', keys: 'Ctrl+PageDown', when: hasSession, run: () => activateBy(1) },

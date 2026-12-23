@@ -28,7 +28,8 @@ test.describe('pty host', { concurrency: true }, () => {
     await first.spawn({ id: 'one', cols: 80, rows: 24, env, ...launchSpec(shell, '', dir) });
     await first.close();
     const second = await openHost(t, dir);
-    assert.deepEqual(second.running, ['one']);
+    assert.deepEqual(second.running.map(({ id }) => id), ['one']);
+    await second.attach('one');
     second.write('one', 'echo still-$(1+1)-alive\r');
     await until(() => second.text.includes('still-2-alive'), 'the reattached PTY to answer');
     second.kill('one');

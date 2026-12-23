@@ -13,6 +13,7 @@ const { PtyHost } = require('./host/client');
 const isWin = process.platform === 'win32';
 
 let win = null;
+let endSessions = false; // whether closing the window also ends the agents
 let shellsFound = null;
 
 function send(channel, payload) {
@@ -73,6 +74,8 @@ ipcMain.handle('hooks:apply', (_e, { agent, shown }) => attempt(() => applyHooks
 ipcMain.handle('session:create', (_e, { shellKind, ...opts }) =>
   attempt(async () => ({ session: await sessions.create({ ...opts, shell: await findShell(shellKind) }) })));
 
+ipcMain.handle('session:showAll', () => sessions.showAll());
+ipcMain.on('app:endSessions', () => { endSessions = true; win.close(); });
 ipcMain.handle('session:previous', () => sessions.previous());
 ipcMain.handle('session:resume', (_e, id) =>
   attempt(async () => ({ session: await sessions.resume(id, await findShell(sessions.record(id)?.shell.kind)) })));
@@ -108,6 +111,7 @@ function createWindow() {
   win.webContents.on('will-prevent-unload', e => {
     const answer = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Close Without Saving', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Some documents have unsaved edits.' });
     if (answer === 0) e.preventDefault(); // lets the window close
+    else endSessions = false;
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
@@ -134,6 +138,7 @@ async function runDebugScript() {
       await new Promise(r => setTimeout(r, 1000));
     }
   }
+  endSessions = true;
   win.close();
 }
 
@@ -148,11 +153,11 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.whenReady().then(async () => {
-    await sessions.endLeftovers();
+    await sessions.reattach();
     createWindow();
   });
   app.on('window-all-closed', async () => {
-    try { await sessions.closeAll(); } catch (err) { console.error('closing sessions failed', err.message); }
+    try { await (endSessions ? sessions.closeAll() : sessions.detachAll()); } catch (err) { console.error('closing sessions failed', err.message); }
     app.quit();
   });
 }

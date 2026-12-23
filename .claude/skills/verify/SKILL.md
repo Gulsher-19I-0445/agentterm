@@ -34,7 +34,7 @@ It prints `Ready` and the run's paths once the welcome page lists agents, normal
 
 Runs with different names work side by side. The window takes focus when it opens. Ask the user not to type into it.
 
-There is no hot reload. After editing `poc/`, run `drive stop` and `drive launch`.
+There is no hot reload. After editing `poc/`, run `drive stop` and `drive launch`. `drive restart` reopens the app on the same profile, but the PTY host keeps its old code while a session runs.
 
 ## Doctor
 

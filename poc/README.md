@@ -31,9 +31,10 @@ Copy and paste follow Windows Terminal: `Ctrl+C` copies a selection, `Ctrl+V` pa
 
 ## Known limits
 - Worktrees are never cleaned up automatically. Remove them with `git worktree remove`. One made for a WSL session is locked, so run `git worktree unlock` first.
-- Closing the window ends its sessions (until A5).
+- Closing the window leaves its agents running. `End All Sessions and Quit` in the palette ends them.
+- Files changed in a shared folder while the app is closed are listed for every session there, because nothing saw who was active.
 - Closing the window while an isolated session is still starting can leave its `agent/...` branch behind, usually with its worktree. No agent runs in it. Remove the branch with `git branch -D`, after its worktree if there is one.
-- If the app crashes and the PTY host then takes more than 3 seconds to answer at the next start, agents from before the crash keep running and are not shown. They end the next time the app connects to that host, for example when it is restarted.
+- If the PTY host takes more than 3 seconds to answer when the app starts, agents that ran on are not shown until you start a session.
 - A resumed session lists only what changed since it was resumed.
 - Copilot CLI and Codex CLI conversations are matched by folder and time, so with two in one folder the wrong one can be resumed.
 - Hooks work for agents in Windows shells, not inside WSL.
