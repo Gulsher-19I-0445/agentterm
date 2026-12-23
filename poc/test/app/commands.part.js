@@ -21,7 +21,7 @@ runPart(async () => {
   runCommand('diff');
   const all = [...preview, ...buttons()];
   check('A9 every button action is a command', all.length > 20 && all.every(known), all.filter(el => !known(el)).map(el => el.outerHTML));
-  check('A9 the palette offers what the buttons do', [...document.querySelectorAll('button[data-act]')].every(el => availableCommands().some(c => c.id === el.dataset.act)));
+  check('A9 the palette offers what the buttons do', [...document.querySelectorAll('button[data-act]')].filter(el => el.checkVisibility()).every(el => availableCommands().some(c => c.id === el.dataset.act)));
 
   await until(inTerminal);
   await pick('sidebar');

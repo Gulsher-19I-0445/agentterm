@@ -20,6 +20,10 @@
       <span id="ccLabel">Start an agent session…</span>
     </button>
     <div class="tb-right">
+      <button class="icon-btn" data-act="single" title="Show One Session"><span class="codicon codicon-layout-centered"></span></button>
+      <button class="icon-btn" data-act="columns" title="Split Side by Side"><span class="codicon codicon-split-horizontal"></span></button>
+      <button class="icon-btn" data-act="rows" title="Split Top and Bottom"><span class="codicon codicon-split-vertical"></span></button>
+      <button class="icon-btn" data-act="grid" title="Show a 2x2 Grid"><span class="codicon codicon-table"></span></button>
       <button class="icon-btn" data-act="sidebar" title="Toggle Sidebar (Ctrl+B)"><span class="codicon codicon-layout-sidebar-left"></span></button>
       <button class="icon-btn" data-act="outputs" title="Toggle Outputs (Ctrl+Alt+B)"><span class="codicon codicon-layout-sidebar-right"></span></button>
     </div>
@@ -138,6 +142,7 @@
   <script src="../node_modules/monaco-editor/min/vs/loader.js"></script>
   <script src="markdown.js"></script>
   <script src="terminal.js"></script>
+  <script src="panes.js"></script>
   <script src="commands.js"></script>
   <script src="app.js"></script>
 </body>

@@ -108,6 +108,8 @@ async function resumeSession(id) {
 function showSession(info) {
   const pane = document.createElement('div');
   pane.className = 'term-pane';
+  pane.innerHTML = '<div class="pane-title"></div><div class="term-body"></div>';
+  pane.addEventListener('mousedown', () => { if (state.activeId !== info.id) activate(info.id); });
   $('#termHost').append(pane);
 
   const term = new window.Terminal({
@@ -138,10 +140,10 @@ function showSession(info) {
   });
 
   activate(info.id);
-  term.open(pane);
+  term.open(pane.querySelector('.term-body'));
   for (const chunk of pendingData.get(info.id) || []) term.write(chunk);
   pendingData.delete(info.id);
-  fitActive();
+  panes.fit();
   term.focus();
 
   const recent = store.get('recentFolders', []).filter(f => f !== info.folder);
@@ -157,17 +159,18 @@ async function closeSession(id) {
   ses.pane.remove();
   state.sessions.delete(id);
   state.order = state.order.filter(x => x !== id);
-  if (state.activeId === id) state.activeId = null;
-  activate(state.activeId || state.order[state.order.length - 1] || null);
+  const next = panes.remove(id);
+  activate(state.activeId === id ? next : state.activeId);
 }
 
 function activate(id) {
+  panes.show(id);
   state.activeId = id;
-  for (const s of state.sessions.values()) s.pane.classList.toggle('active', s.info.id === id);
+  panes.render();
   document.body.classList.toggle('has-sessions', state.sessions.size > 0);
   diffShowing = null;
   renderAll();
-  requestAnimationFrame(() => { fitActive(); if ($('#quickPick').hidden) focusTerminal(); });
+  requestAnimationFrame(() => { if ($('#quickPick').hidden) focusTerminal(); });
 }
 
 function activateBy(delta) {
@@ -180,13 +183,6 @@ const focusTerminal = () => active()?.term.focus();
 function renameSession() {
   const { id, name } = active().info;
   quickPick.open(text => (text.trim() ? [{ title: `Rename to "${text.trim()}"`, run: () => api.renameSession(id, text.trim()) }] : []), 'Session name', name);
-}
-
-function fitActive() {
-  const s = active();
-  if (!s || !s.pane.classList.contains('active') || !s.pane.offsetWidth) return;
-  try { s.fit.fit(); } catch {}
-  api.resize(s.info.id, s.term.cols, s.term.rows);
 }
 
 // ---------- rendering: chrome ----------
@@ -210,6 +206,7 @@ function renderTitle() {
 }
 
 function renderTermTabs() {
+  panes.renderTitles();
   const host = $('#termTabs');
   host.innerHTML = state.order.map(id => {
     const s = state.sessions.get(id);
@@ -760,7 +757,7 @@ function initSash(sashId, cssVar, compute) {
   sash.addEventListener('mousedown', e => {
     e.preventDefault();
     sash.classList.add('dragging');
-    const move = ev => { document.documentElement.style.setProperty(cssVar, compute(ev) + 'px'); fitActive(); };
+    const move = ev => { document.documentElement.style.setProperty(cssVar, compute(ev) + 'px'); panes.fit(); };
     const up = () => {
       sash.classList.remove('dragging');
       window.removeEventListener('mousemove', move);
@@ -777,13 +774,13 @@ function initSash(sashId, cssVar, compute) {
 function toggleSidebar() {
   document.body.classList.toggle('no-sidebar');
   $('#abAgents').classList.toggle('active', !document.body.classList.contains('no-sidebar'));
-  requestAnimationFrame(fitActive);
+  requestAnimationFrame(panes.fit);
 }
 
 function toggleOutputs() {
   document.body.classList.toggle('no-outputs');
   $('#abOutputs').classList.toggle('active', !document.body.classList.contains('no-outputs'));
-  requestAnimationFrame(fitActive);
+  requestAnimationFrame(panes.fit);
 }
 
 // ---------- wiring ----------
@@ -836,7 +833,7 @@ function wire() {
   quickPick.wire();
   window.addEventListener('keydown', runShortcut, true);
 
-  new ResizeObserver(() => fitActive()).observe($('#termHost'));
+  new ResizeObserver(() => panes.fit()).observe($('#termHost'));
   initSash('#sashLeft', '--sidebar-w', ev => Math.max(170, Math.min(600, ev.clientX - 48)));
   initSash('#sashRight', '--outputs-w', ev => Math.max(260, Math.min(window.innerWidth - 400, window.innerWidth - ev.clientX)));
 }

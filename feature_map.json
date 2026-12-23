@@ -109,7 +109,7 @@
     },
     {
       "id": "A4", "title": "Split panes and grid view", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "M", "milestone": "M1", "status": "todo", "passes": false,
+      "priority": "must", "effort": "M", "milestone": "M1", "status": "done", "passes": true,
       "summary": "Show 2 to 4 sessions at once in splits or a grid, rearrangeable by drag.",
       "depends_on": [],
       "acceptance": [
@@ -117,7 +117,8 @@
         "Each pane resizes its PTY correctly",
         "Any pane can be maximized and restored with one key"
       ],
-      "inspiration": ["mulmoterminal", "Wave Terminal"]
+      "inspiration": ["mulmoterminal", "Wave Terminal"],
+      "notes": "Four layouts: one, side by side, top and bottom, and 2x2. Choosing a session that is not visible puts it in the active pane. Rearranging by drag is in the summary but not in the acceptance criteria, so it is not built."
     },
     {
       "id": "A5", "title": "Sessions that survive restarts", "group": "terminals", "pain_point": "P1",

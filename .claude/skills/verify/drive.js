@@ -296,7 +296,7 @@ async function stop(paths) {
   const page = await connect(paths).catch(() => null);
   let how = 'It was not running.';
   if (page) { // only a window that is ours is closed, so a reused process id is never touched
-    await evaluate(page, () => { setTimeout(() => window.close()); });
+    await evaluate(page, () => { setTimeout(() => window.close()); }).catch(() => {}); // it may close before it answers
     page.close();
     how = await until(() => !alive(pid), 15000, 'exit').then(() => 'It closed by itself.', () => { process.kill(pid); return 'It did not close, so it was ended.'; });
   }
