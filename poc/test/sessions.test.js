@@ -8,10 +8,10 @@ const { Sessions } = require('../lib/sessions');
 const { detectShells } = require('../lib/shells');
 const { cleanup, tempDir, tempRepo, write, git, until } = require('./helpers');
 
-function openSessions(t, dir = tempDir(t, 'data')) {
+function openSessions(t, dir = tempDir(t, 'data'), openHost = () => PtyHost.open(dir)) {
   const events = [];
   const sessions = new Sessions({
-    openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir),
+    openHost, findHost: () => PtyHost.find(dir),
     send: (channel, payload) => events.push({ channel, ...payload }), worktreesDir: path.join(dir, 'worktrees'),
   });
   cleanup(t, () => sessions.closeAll());
@@ -51,6 +51,30 @@ test.describe('sessions', { concurrency: true }, () => {
     await crashed.close();
     await openSessions(t, dir).sessions.endLeftovers();
     await until(async () => { const host = await PtyHost.find(dir); await host.close(); return !host.running.length; }, 'the old session to end');
+  });
+
+  test('a session still starting when the window closes does not start its agent', async t => {
+    const dir = tempDir(t, 'data');
+    let finishClosing;
+    const slowCleanup = new Promise(resolve => { finishClosing = resolve; });
+    const openHost = async () => {
+      const host = await PtyHost.open(dir);
+      const close = host.close.bind(host);
+      host.close = async () => { await slowCleanup; await close(); };
+      return host;
+    };
+    const { sessions } = openSessions(t, dir, openHost);
+    const [shell] = await detectShells();
+    await sessions.create(options(tempRepo(t), shell));
+    const late = sessions.create(options(tempRepo(t), shell)).then(info => info.id, () => null);
+    const closed = sessions.closeAll();
+    const lateId = await late;
+    finishClosing();
+    await closed;
+    const host = await PtyHost.find(dir);
+    for (const id of host.running) host.kill(id); // a failure must not leave a shell behind
+    await host.close();
+    assert.ok(!host.running.includes(lateId), 'the late session is still running');
   });
 
   test('a WSL worktree is clean to git inside WSL, with Windows line endings on', async t => {

@@ -194,6 +194,7 @@ class Sessions {
   #openHost;
   #findHost;
   #hostPromise = null;
+  #closing = false;
   #send;
   #worktrees;
   #plans = new Plans({
@@ -264,6 +265,8 @@ class Sessions {
       info.truncated = Boolean(tracker.truncated);
 
       const host = await this.#host();
+      // closeAll has already listed the sessions to close. Nothing may be awaited between this and the spawn.
+      if (this.#closing) throw new Error('AgentTerm is closing');
       const session = new Session({ info, tracker, host, send: this.#send, peers: () => [...this.#byId.values()] });
       this.#byId.set(info.id, session);
       undo.push(() => this.close(info.id));
@@ -287,6 +290,7 @@ class Sessions {
   }
 
   async closeAll() {
+    this.#closing = true;
     this.#plans.stop();
     if (!this.#hostPromise) return;
     const host = await this.#hostPromise;

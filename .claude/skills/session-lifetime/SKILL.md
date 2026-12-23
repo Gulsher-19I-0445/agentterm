@@ -1,0 +1,85 @@
+---
+name: session-lifetime
+description: Check that no agent keeps running where the user cannot see or stop it, in every order that starting, closing, crashing and reconnecting can happen. Use when changing poc/lib/sessions.js, poc/host/, or startup and quit in poc/main.js, and when building A5 (sessions that survive restarts) or G2.
+---
+
+# Session lifetime
+
+**The property:** after the user closes the window no agent is running, and while the window is open every running agent is in the session list.
+
+**The harm if it breaks:** an agent keeps editing files and spending money, and nothing on screen shows it or can stop it.
+
+The UI's main process and the PTY host are separate processes, so the property depends on the order of events between them. `SessionLifetime.tla` is a small model of those events, and TLC tries every order. `replay.js` runs four important orders on the real `Sessions`, `PtyHost` and host process.
+
+## Run it
+
+From the repository root, in about 10 seconds:
+
+```bash
+node .claude/skills/session-lifetime/check.js
+```
+
+It needs `npm install` in `poc/`, Git, and Java 11 or later (from `JAVA_HOME` or `PATH`). The first run downloads TLC 1.7.4, checks its checksum and keeps it in `~/.cache/agentterm-tla`. It opens no window and uses only temporary folders.
+
+| Exit code | Meaning | Do this |
+|---|---|---|
+| 0 | The property holds | Nothing |
+| 1 | `BROKEN` | See [When it breaks](#when-it-breaks) |
+| 2 | Covered code changed since the sync commit, and nothing broke | See [When covered code changes](#when-covered-code-changes) |
+
+**A model pass says nothing about code the model does not describe.** After a change to covered code, exit code 2 is a request to compare the two, not a pass.
+
+## Fixed finding
+
+A session still starting when the window closed could start its agent after `closeAll()` had closed every session, and the agent ran on after the app quit. Found and fixed on 2026-12-23: `closeAll()` sets `#closing`, and `create()` throws if it is set. There must be no `await` between that test and `host.spawn`. The regression test is in `poc/test/sessions.test.js`.
+
+## What is covered
+
+Sync commit: `240ab80`
+
+The model was last compared with the code at that commit.
+
+| Code | In the model |
+|---|---|
+| `poc/main.js` `app.whenReady`, `window-all-closed` | `StartApp`, `CloseWindow`, `QuitApp`; constant `EndsLeftoversFirst` |
+| `poc/lib/sessions.js` `Sessions.endLeftovers`, `#use`, `#host` | `EndLeftovers`, `HostOpens`, `HostFailsToOpen`, `HostLost`; constant `KillsRunning` |
+| `poc/lib/sessions.js` `Sessions.create`, `Session.start` | `StartSession`, `AskForHost`, `SpawnSession`; constant `RefusesWhenClosing` |
+| `poc/lib/sessions.js` `Sessions.close`, `closeAll`, `Session.dispose` | `CloseSession`, `CloseAllSessions`; constants `KillsOnClose`, `ClosesEach` |
+| `poc/host/client.js` `PtyHost.find`, `open`, `spawn`, `kill`, `close` | `EndLeftovers`, `HostOpens`, and the messages in `pipe`; constant `HostCanStall` |
+| `poc/host/host.js` `handlers`, `exitWhenUnused`, `proc.onExit` | `HostHandlesMessage`, `HostExitsUnused`, `ProgramExits` |
+| `poc/host/protocol.js` | Messages arrive whole and in order |
+
+One action is one run of JavaScript between two `await`s or events. Constants say which protections the code has. Their values in `SessionLifetime.cfg` describe the code as it is.
+
+**Bounds:** 3 sessions, 3 starts of the app, any number of host crashes.
+
+**Assumptions:**
+
+1. The host handles everything a dead UI sent before it answers a new UI's `hello`. The old data is already in its pipe when the new connection is made.
+2. A live host answers `hello` within `REPLY_TIMEOUT_MS` (3 seconds). If it does not, `endLeftovers()` finds no host, and agents left by a crash run on unseen while the window is open. Confirmed on 2026-12-23 by pausing the host process.
+3. Once `closeAll()` returns, `app.quit()` ends the process before another `create()` can connect and spawn.
+4. `kill` ends the PTY, and a PTY ends with its host process.
+5. Every tracker takes time to dispose, as git trackers do.
+6. Only one UI runs at a time (`app.requestSingleInstanceLock`).
+
+**Not covered:** programs that detach from their terminal, sessions that fail to spawn, worktrees or branches left behind, what the renderer draws, and macOS or Linux behavior.
+
+## When covered code changes
+
+1. Read `git diff 240ab80 -- poc/main.js poc/lib/sessions.js poc/host` (use the current sync commit), including uncommitted changes.
+2. For each changed function in the table, check that its action still does the same things in the same uninterrupted step. A new `await` splits a step in two. A removed one joins two.
+3. If a protection was added or removed, change its constant in `SessionLifetime.cfg`. If the steps changed, change the action in `SessionLifetime.tla`. If you add a protection, add a constant for it and a line in `VARIANTS` in `check.js` that shows the rules break without it.
+4. If the change affects an order that `replay.js` runs, or adds one that matters, update its scenarios too.
+5. Run the check. When the model describes the code at a new commit, and only then, put that commit in the `Sync commit` line. Never move it only to make exit code 2 go away.
+
+For A5, closing the window will no longer end agents. `ClosingEndsEveryAgent` must then be replaced, not deleted: the owner decides what the new promise is, for example that every agent still running is listed after the next start.
+
+## When it breaks
+
+Read a TLC result with the pstack `/statechart` skill, which shows each broken rule as its shortest path. If it cannot find TLC, follow its message and point it at the jar in `~/.cache/agentterm-tla`. The numbered steps that `check.js` prints are the same path in this code's words.
+
+- **`Real code` line broken:** a real bug. The scenario of that name in `replay.js` is the repro.
+- **`Model` line broken, with steps:** follow the steps in the code. If every step can happen in that order, it is a real bug: add the order to `replay.js` and watch it fail there. If a step cannot happen, the model is wrong: correct the action, and say which code shows it.
+- **`breaks as it should when` broken:** the model no longer notices that a protection is missing, so its passes mean nothing. Fix this first.
+
+Never weaken a rule, a bound or an assumption to get a pass. Report the finding to the user instead.
