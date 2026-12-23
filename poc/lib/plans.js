@@ -14,6 +14,7 @@ const { combineUsage } = require('./usage');
 
 const POLL_MS = 1000; // agents write from any shell, and folders inside WSL cannot be watched
 const RETRY_MS = 10000;
+const MAX_LOOKUPS = 5; // of the session a process belongs to. A process that just started can be listed without its parents
 
 const homeKey = shell => shell.distro || '';
 
@@ -41,7 +42,7 @@ class PlanFolder {
   #source;
   #tracesProcesses;
   #sessions;
-  #links = new Map(); // run id -> { run, sessionId }. Kept after the agent exits, because its plans remain.
+  #links = new Map(); // run id -> { run, sessionId, lookups }. Kept after the agent exits, because its plans remain.
 
   constructor(agent, home, sessions) {
     this.#agentId = agent.id;
@@ -69,15 +70,26 @@ class PlanFolder {
 
   async #linkNewRuns() {
     const since = Math.min(...this.#sessions().map(s => s.startedAt));
-    const runs = (await this.#source.runs(since)).filter(run => this.#links.get(run.id)?.run.startedAt !== run.startedAt);
+    const runs = (await this.#source.runs(since)).filter(run => !this.#isSettled(run));
     if (!runs.length) return;
     const traced = this.#tracesProcesses && runs.some(run => run.pid);
     const parentOf = traced ? await parents(this.#sessions().map(s => s.shell)) : null;
-    // Sessions are listed again here: one may have opened since, and a run is only matched once.
+    // Sessions are listed again here: one may have opened since.
     for (const run of runs.sort((a, b) => a.startedAt - b.startedAt)) {
+      const lookups = (this.#linkOf(run)?.lookups ?? 0) + 1;
       this.#links.delete(run.id); // keeps the links in the order the runs started
-      this.#links.set(run.id, { run, sessionId: this.#ownerOf(run, parentOf)?.id ?? null });
+      this.#links.set(run.id, { run, sessionId: this.#ownerOf(run, parentOf)?.id ?? null, lookups });
     }
+  }
+
+  #linkOf(run) {
+    const link = this.#links.get(run.id);
+    return link?.run.startedAt === run.startedAt ? link : null;
+  }
+
+  #isSettled(run) {
+    const link = this.#linkOf(run);
+    return Boolean(link) && (Boolean(link.sessionId) || !run.pid || !this.#tracesProcesses || link.lookups >= MAX_LOOKUPS);
   }
 
   #ownerOf(run, parentOf) {
