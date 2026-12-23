@@ -96,7 +96,7 @@ const markdownPreview = (() => {
 
   async function render(text, { fileUrl, monaco }) {
     // Parsed into an inert document first, so nothing loads until every URL has been checked.
-    const clean = window.DOMPurify.sanitize(window.marked.parse(text), PURIFY);
+    const clean = window.DOMPurify.sanitize(window.marked.parse(text.replace(/^\uFEFF/, '')), PURIFY);
     const doc = new DOMParser().parseFromString(clean, 'text/html');
     resolveImages(doc, fileUrl);
     markTaskLists(doc);

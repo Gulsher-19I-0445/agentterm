@@ -150,6 +150,7 @@ body.no-sidebar #sidebar, body.no-sidebar #sashLeft { display: none; }
 .tab.active { background: var(--editor-bg); color: #fff; border-bottom: 1px solid var(--editor-bg); }
 .tab.active::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--accent); }
 .tab .codicon { font-size: 16px !important; }
+.tab .unsaved { font-size: 10px; }
 .tab .tag { font-size: 11px; color: var(--fg-muted); }
 
 /* ---------- center (terminals) ---------- */
@@ -223,6 +224,12 @@ body.no-outputs #outputs, body.no-outputs #sashRight { display: none; }
 
 /* markdown preview (VS Code-ish) */
 #mdHost.active { display: flex; }
+#editHost { position: absolute; inset: 0 50% 0 0; display: none; flex-direction: column; border-right: 1px solid var(--border); }
+#outBody.editing #editHost { display: flex; }
+#outBody.editing #mdHost { left: 50%; }
+#mdEditor { flex: 1; min-height: 0; }
+#mdConflict { flex: none; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; background: var(--hover); border-bottom: 1px solid var(--border); }
+#mdConflict[hidden] { display: none; }
 .markdown-body { flex: 1; min-width: 0; overflow: auto; padding: 16px 32px 48px; font-size: 14px; line-height: 1.6; user-select: text; color: #d4d4d4; }
 #mdOutline { width: 180px; flex: none; overflow: auto; padding: 12px 0; border-left: 1px solid var(--border); font-size: 12px; }
 .outline-item { padding: 3px 10px; color: var(--fg-muted); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

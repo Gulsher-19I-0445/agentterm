@@ -32,6 +32,7 @@ Each file has an H1 and one paragraph, then four H2s in this order: `Sub-feature
 ## Features
 
 - [Sessions](sessions.md): start, watch, switch and close agent sessions (A1, A2, G1).
+- [Markdown editor](markdown-editor.md): edit a document beside its live preview (B7).
 - [Comments](comments.md): comment on a document or a diff and send it to the agent (B5, D4).
 - [Agent hooks](hooks.md): let agents report their status and files (E2, A2, C1).
 - [Panes](panes.md): show up to four sessions at once (A4).

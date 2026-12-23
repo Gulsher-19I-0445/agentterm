@@ -154,7 +154,7 @@ function showSession(info) {
 
 async function closeSession(id) {
   const ses = state.sessions.get(id);
-  if (!ses) return;
+  if (!ses || !markdownEditor.canClose(ses.openTabs)) return;
   await api.killSession(id);
   ses.term.dispose();
   ses.pane.remove();
@@ -306,7 +306,9 @@ function renderStatus() {
 
 let renderToken = 0;
 
-function showView(id) {
+// `beside` keeps the markdown editor next to the view.
+function showView(id, beside = false) {
+  $('#outBody').classList.toggle('editing', beside);
   for (const v of document.querySelectorAll('.out-view')) v.classList.toggle('active', v.id === id);
 }
 
@@ -316,20 +318,23 @@ function showMessage(iconName, big, small = '') {
 }
 
 const changeFor = (s, rel) => [...s.changes, ...s.othersChanges].find(c => c.path === rel);
-const TAB_VIEW = { diff: '(diff)', preview: '(preview)', file: '(read-only)' };
+const TAB_VIEW = { diff: '(diff)', preview: '(preview)', file: '(read-only)', edit: '(editing)' };
 
 function renderOutputTabs(s) {
   $('#outTabs').innerHTML = s ? s.openTabs.map(t => {
     const c = changeFor(s, t.rel);
     return `<div class="tab ${t.rel === s.activeTab ? 'active' : ''}" data-rel="${esc(t.rel)}" title="${esc(t.rel)}">
       ${icon(t.view === 'diff' ? 'git-compare' : fileIcon(t.rel))}
-      <span class="label">${esc(baseName(t.rel))}</span><span class="tag">${TAB_VIEW[t.view]}</span>
+      <span class="label">${esc(baseName(t.rel))}</span>${markdownEditor.isDirty(t) ? '<span class="unsaved" title="Unsaved edits">●</span>' : ''}<span class="tag">${TAB_VIEW[t.view]}</span>
       ${c ? `<span class="status st-${c.status}" style="font-size:11px;font-weight:600">${c.status}</span>` : ''}
       <button class="icon-btn small close" data-close-out="${esc(t.rel)}" title="Close">${icon('close')}</button></div>`;
   }).join('') : '';
 }
 
 const isMarkdownPreview = s => sessionTab(s)?.view === 'preview' && kindOf(s.activeTab) === 'markdown';
+const isEditing = s => sessionTab(s)?.view === 'edit';
+const canEdit = s => Boolean(sessionTab(s)) && !isEditing(s) && kindOf(s.activeTab) === 'markdown';
+const hasEdits = s => Boolean(sessionTab(s)) && markdownEditor.isDirty(sessionTab(s));
 
 function hasBothViews(s, { rel }) {
   if (['text', 'image'].includes(kindOf(rel))) return false;
@@ -359,6 +364,10 @@ function renderToolbar(s, tab) {
   if (isMarkdownPreview(s)) {
     acts.push(`<button class="icon-btn small ${state.outline ? 'active' : ''}" data-act="outline" title="Toggle outline">${icon('list-tree')}</button>`);
   }
+  if (isEditing(s)) {
+    acts.push(`<button class="icon-btn small" data-act="saveEdits" title="Save (Ctrl+S)">${icon('save')}</button>`,
+      `<button class="icon-btn small active" data-act="stopEdit" title="Stop Editing">${icon('edit')}</button>`);
+  } else if (canEdit(s)) acts.push(`<button class="icon-btn small" data-act="edit" title="Edit">${icon('edit')}</button>`);
   if (hasBothViews(s, tab)) {
     acts.push(tab.view === 'diff'
       ? `<button class="icon-btn small" data-act="preview" title="Open Preview">${icon('open-preview')}</button>`
@@ -391,8 +400,11 @@ async function renderOutputs() {
 
   if (data.tooLarge) return showMessage('warning', 'File too large to display', esc(tab.rel));
 
-  if (tab.view === 'preview' && !data.exists) return showMessage('trash', 'File was deleted', esc(tab.rel));
-  if (tab.view === 'preview' || kind === 'image') {
+  markdownEditor.sync(tab, data);
+  const isEdited = tab.draft?.text != null;
+  if (['preview', 'edit'].includes(tab.view) && !data.exists && !isEdited) return showMessage('trash', 'File was deleted', esc(tab.rel));
+  if (tab.view === 'edit' && (data.binary || !data.isUtf8)) return showMessage('warning', 'Only UTF-8 text can be edited here', esc(tab.rel));
+  if (['preview', 'edit'].includes(tab.view) || kind === 'image') {
     if (kind === 'image') {
       $('#imgHost img').src = `${data.fileUrl}?t=${Date.now()}`;
       return showView('imgHost');
@@ -403,9 +415,10 @@ async function renderOutputs() {
       return showView('frameHost');
     }
     await monacoReady;
-    const { html, headings } = await markdownPreview.render(data.modified, { fileUrl: data.fileUrl, monaco });
+    const { html, headings } = await markdownPreview.render(tab.draft?.text ?? data.modified, { fileUrl: data.fileUrl, monaco });
     if (token !== renderToken) return;
-    showMarkdown(tab.rel, data.fileUrl, html, headings);
+    showMarkdown(tab.rel, data.fileUrl, html, headings, tab.view === 'edit');
+    if (tab.view === 'edit') markdownEditor.show(tab);
     return;
   }
 
@@ -425,7 +438,7 @@ async function renderOutputs() {
   }
 }
 
-function showMarkdown(rel, fileUrl, html, headings) {
+function showMarkdown(rel, fileUrl, html, headings, beside) {
   const body = $('#mdBody');
   const keepScroll = mdShowing === rel ? body.scrollTop : 0;
   body.innerHTML = html;
@@ -434,8 +447,8 @@ function showMarkdown(rel, fileUrl, html, headings) {
   const top = Math.min(...headings.map(h => h.level));
   $('#mdOutline').innerHTML = headings.map(h =>
     `<div class="outline-item" data-heading="${esc(h.id)}" style="padding-left:${10 + (h.level - top) * 12}px" title="${esc(h.text)}">${esc(h.text)}</div>`).join('');
-  $('#mdOutline').hidden = !state.outline || !headings.length;
-  showView('mdHost');
+  $('#mdOutline').hidden = !state.outline || !headings.length || beside;
+  showView('mdHost', beside);
   body.scrollTop = keepScroll;
 }
 
@@ -511,6 +524,7 @@ function openOutput(rel, view, line = null, isOld = false) {
   const s = active();
   if (!s) return;
   const existing = s.openTabs.find(t => t.rel === rel);
+  if (existing && markdownEditor.isDirty(existing) && !line) view = 'edit';
   if (existing) Object.assign(existing, { view, line, isOld });
   else s.openTabs.push({ rel, view, line, isOld });
   s.activeTab = rel;
@@ -523,7 +537,7 @@ function closeOutput(rel) {
   const s = active();
   if (!s) return;
   const i = s.openTabs.findIndex(t => t.rel === rel);
-  if (i < 0) return;
+  if (i < 0 || !markdownEditor.canClose([s.openTabs[i]])) return;
   s.openTabs.splice(i, 1);
   if (s.activeTab === rel) s.activeTab = (s.openTabs[i] || s.openTabs[i - 1] || {}).rel || null;
   renderChanges();
@@ -590,7 +604,7 @@ api.on('session:plans', ({ id, plans, touched }) => {
 
 // After an update to the active session: follow the agent to the file it wrote, or refresh what is open.
 function showLatest(s, latest, activeTabChanged) {
-  if (state.follow && latest && latest !== s.activeTab) return openOutput(latest, viewFor(s, latest));
+  if (state.follow && !isEditing(s) && latest && latest !== s.activeTab) return openOutput(latest, viewFor(s, latest));
   renderChanges();
   if (s.activeTab && activeTabChanged) renderOutputs();
   else renderOutputTabs(s);
@@ -837,6 +851,7 @@ function wire() {
   quickPick.wire();
   hooksDialog.wire();
   comments.wire();
+  markdownEditor.wire();
   window.addEventListener('keydown', runShortcut, true);
 
   new ResizeObserver(() => panes.fit()).observe($('#termHost'));

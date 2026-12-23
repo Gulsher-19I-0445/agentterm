@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('api', {
   forgetSession: id => ipcRenderer.invoke('session:forget', id),
   killSession: id => ipcRenderer.invoke('session:kill', id),
   renameSession: (id, name) => ipcRenderer.invoke('session:rename', { id, name }),
+  saveFile: (id, ref, text, expected) => ipcRenderer.invoke('session:save', { id, ref, text, expected }),
   getFile: (id, ref) => ipcRenderer.invoke('session:file', { id, ref }),
   findLinks: (id, text) => ipcRenderer.invoke('session:links', { id, text }),
   linkedFile: (id, fromUrl, href) => ipcRenderer.invoke('session:linkedFile', { id, fromUrl, href }),

@@ -81,6 +81,7 @@ ipcMain.handle('session:kill', (_e, id) => sessions.close(id));
 ipcMain.handle('session:rename', (_e, { id, name }) => sessions.get(id)?.rename(name));
 ipcMain.handle('session:refresh', (_e, id) => sessions.get(id)?.refresh());
 ipcMain.handle('session:file', (_e, { id, ref }) => sessions.get(id)?.file(ref) ?? null);
+ipcMain.handle('session:save', (_e, { id, ref, text, expected }) => attempt(() => sessions.get(id).save(ref, text, expected)));
 ipcMain.handle('session:links', (_e, { id, text }) => sessions.get(id)?.links(text) ?? []);
 ipcMain.handle('session:linkedFile', (_e, { id, fromUrl, href }) => sessions.get(id)?.linkedFile(fromUrl, href) ?? null);
 ipcMain.handle('shell:reveal', (_e, p) => shell.showItemInFolder(p));
@@ -104,6 +105,10 @@ function createWindow() {
   // Rendered documents are untrusted: a link must never replace the app or open a window in it.
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-prevent-unload', e => {
+    const answer = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Close Without Saving', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Some documents have unsaved edits.' });
+    if (answer === 0) e.preventDefault(); // lets the window close
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
   if (process.env.POC_DEBUG) {

@@ -41,9 +41,9 @@ function runPart(file, shots) {
     clearTimeout(timer);
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     console.log(`\n${name}\n${output.trim()}`);
-    // The page cannot see what the main process opened, so a part lists the URLs it expects.
-    const missing = [...output.matchAll(/\] EXPECT-OPENED (\S+)/g)].map(m => m[1]).filter(url => !new RegExp(`^OPENED ${url}\\s*$`, 'm').test(output));
-    if (missing.length) console.log(`FAIL not opened in the browser: ${missing}`);
+    // The page cannot see what the main process opened or asked, so a part lists what it expects.
+    const missing = [...output.matchAll(/\] EXPECT-((?:OPENED|ASKED) .+?)(?: \(\d.*)?\r?$/gm)].map(m => m[1]).filter(line => !output.split(/\r?\n/).includes(line));
+    if (missing.length) console.log(`FAIL the app did not do this: ${missing}`);
     resolve({ passed: (output.match(/\] PASS /g) || []).length, ok: output.includes('] FINISHED') && !output.includes('] FAIL ') && !missing.length });
   }));
 }

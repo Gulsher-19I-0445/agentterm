@@ -269,7 +269,7 @@
     },
     {
       "id": "B7", "title": "Edit markdown in place", "group": "specs", "pain_point": "P2",
-      "priority": "must", "effort": "S", "milestone": "M2", "status": "todo", "passes": false,
+      "priority": "must", "effort": "S", "milestone": "M2", "status": "done", "passes": true,
       "summary": "Edit a spec in a split editor and preview view.",
       "depends_on": ["B3"],
       "acceptance": [

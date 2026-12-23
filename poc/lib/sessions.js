@@ -1,5 +1,6 @@
 // One session = one agent in a PTY, plus its status and its change tracker.
 
+const { isUtf8 } = require('buffer');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -206,16 +207,29 @@ class Session {
   // A file is named by its path relative to the root, or by its absolute path when it is outside the root.
   #refFor(abs) { return isInside(this.info.root, abs) ? toPosix(path.relative(this.info.root, abs)) : abs; }
 
+  #absFor(ref) { return path.isAbsolute(ref) ? ref : path.join(this.info.root, ref); }
+
   async file(ref) {
-    const outside = path.isAbsolute(ref);
-    const abs = outside ? ref : path.join(this.info.root, ref);
-    const [original, modified] = await Promise.all([outside ? { exists: false } : this.#tracker.original(ref), readVersion(abs)]);
+    const abs = this.#absFor(ref);
+    const [original, modified] = await Promise.all([path.isAbsolute(ref) ? { exists: false } : this.#tracker.original(ref), readVersion(abs)]);
     const binary = [original, modified].some(v => v.content && isBinary(v.content));
     const text = v => (!binary && v.content ? v.content.toString('utf8') : '');
     return {
       abs, fileUrl: pathToFileURL(abs).href, original: text(original), modified: text(modified),
       exists: modified.exists, binary, tooLarge: Boolean(original.tooLarge || modified.tooLarge),
+      isUtf8: !modified.content || isUtf8(modified.content),
     };
+  }
+
+  // Writes only if the file still holds `expected` (null for no file). Otherwise returns what it holds now.
+  async save(ref, text, expected) {
+    const abs = this.#absFor(ref);
+    const { exists, content } = await readVersion(abs);
+    const disk = exists ? content?.toString('utf8') : null;
+    if (disk !== expected) return { conflict: true, disk };
+    await fs.promises.writeFile(abs, text);
+    this.scheduleRefresh(path.isAbsolute(ref) ? undefined : ref);
+    return { conflict: false };
   }
 
   #linkContext() { return { shell: this.info.shell, bases: [...new Set([this.info.cwd, this.info.root])] }; }
