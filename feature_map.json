@@ -382,14 +382,15 @@
     },
     {
       "id": "D4", "title": "Comment on a diff and send to the agent", "group": "review", "pain_point": "P3",
-      "priority": "must", "effort": "M", "milestone": "M2", "status": "todo", "passes": false,
+      "priority": "must", "effort": "M", "milestone": "M2", "status": "done", "passes": true,
       "summary": "Line comments on the agent's diff, sent back as numbered feedback.",
       "depends_on": ["B5"],
       "acceptance": [
         "Add a comment to any line of a diff",
         "Send uses the same message format and path as B5, including file and line"
       ],
-      "inspiration": ["Plannotator"]
+      "inspiration": ["Plannotator"],
+      "notes": "Works on added, removed and unchanged lines, side by side and inline. Checked with the real Claude Code 2.1.357 against a scripted model."
     },
     {
       "id": "D5", "title": "Fan out and compare agents", "group": "review", "pain_point": "P3",

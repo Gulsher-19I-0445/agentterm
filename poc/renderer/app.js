@@ -420,7 +420,7 @@ async function renderOutputs() {
     showDiff(tab.rel, data);
   }
   if (tab.line) {
-    revealLine(tab.view === 'file' ? fileEditor : diffEditor.getModifiedEditor(), tab.line);
+    revealLine(tab.view === 'file' ? fileEditor : tab.isOld ? diffEditor.getOriginalEditor() : diffEditor.getModifiedEditor(), tab.line);
     tab.line = null;
   }
 }
@@ -478,10 +478,11 @@ function showDiff(rel, data) {
     diffEditor = monaco.editor.createDiffEditor($('#diffHost'), {
       theme: 'agentterm', automaticLayout: true, readOnly: true, originalEditable: false,
       renderSideBySide: !state.diffInline, useInlineViewWhenSpaceIsLimited: true,
-      minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 13,
+      minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 13, glyphMargin: true,
       fontFamily: '"Cascadia Code", Consolas, monospace', renderOverviewRuler: true,
       hideUnchangedRegions: { enabled: true, contextLineCount: 3 },
     });
+    comments.watchDiff(diffEditor);
   }
   const current = diffEditor.getModel();
   if (current && diffShowing === rel) {
@@ -505,12 +506,13 @@ function viewFor(s, rel) {
   return changeFor(s, rel) ? 'diff' : 'file';
 }
 
-function openOutput(rel, view, line = null) {
+// `isOld` counts the line in the diff's old side.
+function openOutput(rel, view, line = null, isOld = false) {
   const s = active();
   if (!s) return;
   const existing = s.openTabs.find(t => t.rel === rel);
-  if (existing) Object.assign(existing, { view, line });
-  else s.openTabs.push({ rel, view, line });
+  if (existing) Object.assign(existing, { view, line, isOld });
+  else s.openTabs.push({ rel, view, line, isOld });
   s.activeTab = rel;
   document.body.classList.remove('no-outputs');
   renderChanges();

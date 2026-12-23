@@ -27,7 +27,7 @@ const COMMANDS = [
   { id: 'preview', title: 'Open Preview', when: () => hasOtherView(active(), 'preview'), run: () => switchView('preview') },
   { id: 'diff', title: 'Open Changes', when: () => hasOtherView(active(), 'diff'), run: () => switchView('diff') },
   { id: 'inline', title: 'Toggle Inline or Side-by-Side Diff', when: () => sessionTab(active())?.view === 'diff', run: () => toggleInlineDiff() },
-  { id: 'comment', title: 'Comment on Selected Text', keys: 'Ctrl+Alt+M', when: () => comments.hasSelection(), run: () => comments.addToSelection() },
+  { id: 'comment', title: 'Comment on Selected Text or Diff Line', keys: 'Ctrl+Alt+M', when: () => comments.canAdd(), run: () => comments.addHere() },
   { id: 'sendComments', title: 'Send Comments to the Agent', when: () => comments.canSend(active()), run: () => comments.send() },
   { id: 'closeOutput', title: 'Close Output Tab', when: hasTab, run: () => closeOutput(active().activeTab) },
   { id: 'reveal', title: 'Reveal Output in File Explorer', when: hasTab, run: () => revealOutput() },
@@ -88,7 +88,7 @@ const quickPick = (() => {
   function render() {
     $('#pickList').innerHTML = shown.map((item, i) => `<div class="qi-item ${i === selected ? 'selected' : ''}" data-pick="${i}">
       <span class="label">${esc(item.title)}</span>${item.keys || item.digit ? `<span class="kbd">${esc(item.keys || item.digit)}</span>` : ''}</div>`).join('')
-      || '<div class="placeholder">No match</div>';
+      || `<div class="placeholder">${$('#pickInput').value ? 'No match' : 'Type, then press Enter'}</div>`;
     $('#pickList .selected')?.scrollIntoView({ block: 'nearest' });
   }
 

@@ -15,13 +15,16 @@ runPart(async () => {
     }
     throw new Error(`"${text}" is not in the preview`);
   };
+  const enter = text => {
+    $('#pickInput').value = text;
+    $('#pickInput').dispatchEvent(new Event('input'));
+    press({ code: 'Enter', key: 'Enter', ctrlKey: false });
+  };
   const comment = async (quote, text) => {
     select(quote);
     if (!await until(() => !$('#commentBtn').hidden, 2000)) return false;
     $('#commentBtn').click();
-    $('#pickInput').value = text;
-    $('#pickInput').dispatchEvent(new Event('input'));
-    press({ code: 'Enter', key: 'Enter', ctrlKey: false });
+    enter(text);
     return true;
   };
 
@@ -53,6 +56,28 @@ runPart(async () => {
   const hostile = screen(s).replace(/\n/g, '').split('[200~')[2];
   check('B5 a long quote is sent whole', [2, 3, 4, 5, 6, 7, 8].every(n => hostile.includes(`> quoted ${n}`)), hostile);
   check('B5 a quote cannot end the paste early', hostile.indexOf('\\u001b[201~') > hostile.indexOf('Fourth'), hostile);
+
+  const code = await startSession({ agentId: 'custom', command: LISTEN, folder: REPO, isolate: false, shellKind: 'powershell' });
+  await until(() => /up/.test(screen(code)) && code.term.modes.bracketedPasteMode);
+  const helper = await open(false);
+  await prompt(helper);
+  type(helper, 'Set-Content src\\app.js "const added = 1;"');
+  activate(code.info.id);
+  await until(() => [...code.changes, ...code.othersChanges].some(c => c.path === 'src/app.js'));
+  openOutput('src/app.js', 'diff');
+  await until(() => $('#diffHost').classList.contains('active') && diffEditor?.getModel()?.modified.getValue().includes('added'));
+  const onLine = (editor, line, text) => {
+    editor.focus();
+    editor.setPosition({ lineNumber: line, column: 1 });
+    press({ code: 'KeyM', key: 'm', altKey: true });
+    enter(text);
+  };
+  onLine(diffEditor.getOriginalEditor(), 1, 'Keep it');
+  onLine(diffEditor.getModifiedEditor(), 1, 'Name it');
+  const [removed, added] = code.comments;
+  check('D4 a removed and an added line take comments', removed?.isOld && !added?.isOld && /added/.test(added.quote) && !/added/.test(removed.quote), code.comments);
+  runCommand('sendComments');
+  check('D4 the message has the file and line, in the format of B5', await until(() => /"\\r"/.test(screen(code))) && ['1. src/app.js:1 (old version)', '2. src/app.js:1', '> const added = 1;'].every(part => screen(code).replace(/\n/g, '').includes(part)), screen(code));
 
   const shell = await open(false);
   await prompt(shell);

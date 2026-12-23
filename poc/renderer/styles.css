@@ -208,6 +208,7 @@ body.no-outputs #outputs, body.no-outputs #sashRight { display: none; }
 .btn.small { padding: 1px 8px; font-size: 12px; }
 #commentBtn { position: absolute; z-index: 4; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
 #commentBtn .codicon { font-size: 13px !important; vertical-align: -2px; }
+#diffHost .add-comment { cursor: pointer; font-size: 13px !important; color: var(--fg-muted); }
 #comments { flex: none; max-height: 30%; display: flex; flex-direction: column; border-top: 1px solid var(--border); background: var(--bg); }
 #comments .sb-header { height: 28px; padding: 0 8px 0 12px; }
 #comments .sb-header .btn { margin-left: auto; }
