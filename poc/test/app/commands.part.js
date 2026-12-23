@@ -28,6 +28,9 @@ runPart(async () => {
   check('A9 the palette opens from the terminal and filters', $('#pickList .selected')?.textContent.includes('Toggle Sidebar'), $('#pickList').textContent);
   enter();
   check('A9 a command runs and the terminal gets focus back', document.body.classList.contains('no-sidebar') && $('#quickPick').hidden && inTerminal());
+  await pick('');
+  $('#pickInput').dispatchEvent(new FocusEvent('blur'));
+  check('A9 the palette survives a switch to another window', !$('#quickPick').hidden);
   await pick('no such command');
   press({ code: 'Escape', key: 'Escape', ctrlKey: false });
   check('A9 Escape closes the palette', $('#quickPick').hidden && inTerminal());

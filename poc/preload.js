@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:plans', 'session:status']);
+const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:plans', 'session:status']);
 
 contextBridge.exposeInMainWorld('api', {
   listShells: () => ipcRenderer.invoke('shells:list'),
@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   removePreset: name => ipcRenderer.invoke('presets:remove', name),
   createSession: opts => ipcRenderer.invoke('session:create', opts),
   killSession: id => ipcRenderer.invoke('session:kill', id),
+  renameSession: (id, name) => ipcRenderer.invoke('session:rename', { id, name }),
   getFile: (id, ref) => ipcRenderer.invoke('session:file', { id, ref }),
   findLinks: (id, text) => ipcRenderer.invoke('session:links', { id, text }),
   linkedFile: (id, fromUrl, href) => ipcRenderer.invoke('session:linkedFile', { id, fromUrl, href }),

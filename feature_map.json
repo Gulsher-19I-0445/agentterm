@@ -181,13 +181,14 @@
     },
     {
       "id": "A10", "title": "Auto-named sessions", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "S", "milestone": "M1", "status": "todo", "passes": false,
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "done", "passes": true,
       "summary": "Name sessions from the first prompt or branch instead of 'Claude Code 3'.",
       "depends_on": [],
       "acceptance": [
         "A session is named from its first submitted prompt (truncated) or its branch",
         "The user can rename any session"
-      ]
+      ],
+      "notes": "Named from the text typed or pasted into the agent, so a prompt recalled from the agent's own history does not count. Menu answers and slash commands are skipped. Plain shell sessions keep the branch name."
     },
     {
       "id": "A11", "title": "Broadcast a prompt", "group": "terminals", "pain_point": "P1",

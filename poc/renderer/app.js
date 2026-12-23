@@ -108,10 +108,8 @@ async function startSession(opts) {
   const fit = new window.FitAddon.FitAddon();
   term.loadAddon(fit);
 
-  const sameAgent = [...state.sessions.values()].filter(s => s.info.agent.id === info.agent.id).length;
   const ses = {
     info, term, fit, pane,
-    title: info.agent.name + (sameAgent ? ` ${sameAgent + 1}` : ''),
     changes: [], othersChanges: [], plans: [], showOthers: false, openTabs: [], activeTab: null, status: 'idle',
   };
   state.sessions.set(info.id, ses);
@@ -165,6 +163,11 @@ function activateBy(delta) {
 
 const focusTerminal = () => active()?.term.focus();
 
+function renameSession() {
+  const { id, name } = active().info;
+  quickPick.open(text => (text.trim() ? [{ title: `Rename to "${text.trim()}"`, run: () => api.renameSession(id, text.trim()) }] : []), 'Session name', name);
+}
+
 function fitActive() {
   const s = active();
   if (!s || !s.pane.classList.contains('active') || !s.pane.offsetWidth) return;
@@ -189,15 +192,15 @@ function sessionDot(s) {
 
 function renderTitle() {
   const s = active();
-  $('#ccLabel').textContent = s ? `${s.title} — ${baseName(s.info.folder)}` : 'Start an agent session…';
+  $('#ccLabel').textContent = s ? `${s.info.name} — ${baseName(s.info.folder)}` : 'Start an agent session…';
 }
 
 function renderTermTabs() {
   const host = $('#termTabs');
   host.innerHTML = state.order.map(id => {
     const s = state.sessions.get(id);
-    return `<div class="tab ${id === state.activeId ? 'active' : ''}" data-id="${id}" title="${esc(s.info.command || 'shell')} — ${esc(s.info.cwd)}">
-      ${sessionDot(s)} ${icon(s.info.agent.icon)} <span class="label">${esc(s.title)}</span>
+    return `<div class="tab ${id === state.activeId ? 'active' : ''}" data-id="${id}" title="${esc(s.info.name)} — ${esc(s.info.command || 'shell')} — ${esc(s.info.cwd)}">
+      ${sessionDot(s)} ${icon(s.info.agent.icon)} <span class="label">${esc(s.info.name)}</span>
       <button class="icon-btn small close" data-close="${id}" title="Close session">${icon('close')}</button></div>`;
   }).join('') + `<button class="icon-btn" style="margin:5px 6px" data-act="new" title="New Agent Session (Ctrl+Shift+N)">${icon('add')}</button>`;
 }
@@ -212,9 +215,9 @@ function renderSessionList() {
     const s = state.sessions.get(id);
     const where = s.info.branch ? `${icon('git-branch')} ${esc(s.info.branch)}` : esc(s.info.cwd);
     const n = s.changes.length;
-    return `<div class="row session-row ${id === state.activeId ? 'selected' : ''}" data-id="${id}">
+    return `<div class="row session-row ${id === state.activeId ? 'selected' : ''}" data-id="${id}" title="${esc(s.info.name)} — double-click to rename">
       ${sessionDot(s)}
-      <div class="info"><span class="label">${esc(s.title)} <span class="state ${s.status}">${SESSION_STATUS[s.status].label}</span></span>
+      <div class="info"><span class="label">${esc(s.info.name)} <span class="state ${s.status}">${SESSION_STATUS[s.status].label}</span></span>
         <span class="sub"><span>${where}</span> · ${n} change${n === 1 ? '' : 's'}</span></div>
       <div class="row-actions"><button class="icon-btn small" data-close="${id}" title="Close session">${icon('close')}</button></div></div>`;
   }).join('');
@@ -259,7 +262,7 @@ function renderStatus() {
   const s = active();
   const L = [], R = [];
   if (s) {
-    L.push(`<div class="item remote">${icon(s.info.agent.icon)} ${esc(s.title)}</div>`);
+    L.push(`<div class="item remote">${icon(s.info.agent.icon)} ${esc(s.info.name)}</div>`);
     if (s.info.branch) L.push(`<div class="item">${icon('git-branch')} ${esc(s.info.branch)}</div>`);
     if (s.info.worktree) L.push(`<div class="item clickable" data-reveal="${esc(s.info.worktree)}" title="${esc(s.info.worktree)}">${icon('worktree')} worktree</div>`);
     if (s.info.mode === 'snapshot') L.push(`<div class="item" title="Not a git repo: changes are tracked against a snapshot taken at session start">${icon('eye')} ${s.info.truncated ? 'first 5000 files tracked' : 'snapshot tracking'}</div>`);
@@ -521,6 +524,13 @@ api.on('session:status', ({ id, status }) => {
   if (id === state.activeId) renderStatus();
 });
 
+api.on('session:named', ({ id, name }) => {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  s.info.name = name;
+  renderTermTabs(); renderSessionList(); renderStatus(); renderTitle();
+});
+
 api.on('session:changes', ({ id, branch, changes, touched }) => {
   const s = state.sessions.get(id);
   if (!s) return;
@@ -768,6 +778,7 @@ function wire() {
     }
   });
 
+  $('#sessionList').addEventListener('dblclick', e => { if (!e.target.closest('[data-close]') && e.target.closest('[data-id]')) runCommand('rename'); });
   $('#mdBody').addEventListener('click', e => {
     const a = e.target.closest('a[href]');
     if (!a) return;

@@ -10,6 +10,7 @@ const { addWorktree, currentBranch, discardWorktree, hasCommits, repoRoot } = re
 const { findLinks, resolveFile } = require('./links');
 const { isInside, oneWslName } = require('./paths');
 const { Plans } = require('./plans');
+const { PromptLine, nameFromPrompt } = require('./prompt-line');
 const { launchSpec } = require('./shells');
 const { StatusTracker } = require('./status');
 
@@ -17,6 +18,14 @@ const SIZE = { cols: 120, rows: 30 };
 const REFRESH_DELAY_MS = 300;
 const RECENTLY_ACTIVE_MS = 3000;
 const POLL_MS = 3000;
+
+// Until its first prompt, a session is named after its branch.
+function firstName({ branch, agent }, taken) {
+  const base = branch?.replace(/^agent\//, '') || agent.name;
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+  return name;
+}
 
 const isBinary = buf => buf.subarray(0, 8000).includes(0);
 
@@ -39,6 +48,7 @@ class Session {
   #startedAt = 0;
   #pid = null;
   #lastInput = 0;
+  #promptLine = new PromptLine();
 
   constructor({ info, tracker, host, send, peers }) {
     this.info = info;
@@ -102,7 +112,21 @@ class Session {
     this.scheduleRefresh();
   }
 
+  rename(name) {
+    this.info.name = name;
+    this.info.named = true;
+    this.#send('session:named', { id: this.info.id, name });
+  }
+
+  // The first prompt says what the session is for. A menu answer, an agent's own command or a shell command does not.
+  #nameFrom(prompt) {
+    if (!prompt || this.info.named || this.info.agent.id === 'shell') return;
+    if (this.#status.status === 'needs-you' || prompt.startsWith('/')) return;
+    this.rename(nameFromPrompt(prompt));
+  }
+
   write(data) {
+    this.#nameFrom(this.#promptLine.input(data));
     this.#status.input(data);
     if (/[\r\n]/.test(data)) this.#lastActive = this.#lastInput = Date.now();
     this.#host.write(this.info.id, data);
@@ -239,7 +263,7 @@ class Sessions {
     const real = oneWslName(fs.realpathSync.native(folder)); // short names and links would not match git's paths
     const info = {
       id: crypto.randomUUID(), agent: { id: agent, name, icon }, command, shell,
-      folder, root: real, cwd: real, mode: 'snapshot', branch: null, worktree: null, truncated: false,
+      folder, root: real, cwd: real, name: '', named: false, mode: 'snapshot', branch: null, worktree: null, truncated: false,
     };
 
     // Without isolation, a repo git will not open can still be tracked as a plain folder.
@@ -267,6 +291,7 @@ class Sessions {
       const host = await this.#host();
       // closeAll has already listed the sessions to close. Nothing may be awaited between this and the spawn.
       if (this.#closing) throw new Error('AgentTerm is closing');
+      info.name = firstName(info, new Set([...this.#byId.values()].map(s => s.info.name)));
       const session = new Session({ info, tracker, host, send: this.#send, peers: () => [...this.#byId.values()] });
       this.#byId.set(info.id, session);
       undo.push(() => this.close(info.id));

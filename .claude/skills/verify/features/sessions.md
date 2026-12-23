@@ -8,6 +8,7 @@ A user starts any CLI agent or a plain shell in a folder, sees at a glance which
 - `session-shell` runs it in the chosen shell (G1).
 - `session-error` explains why a session can't start.
 - `session-status` shows Working, Needs you, Idle, Exited or Error (A1, A2).
+- `session-name` names a session from its branch, then its first prompt, or what the user picks (A10).
 - `session-switch` and `session-close` change or end the active session.
 
 ## How to get to it (user POV)
@@ -32,6 +33,9 @@ Preconditions: baseline.
 - **Switch.** `drive press Ctrl+PageUp`, then `drive wait '#sessionList .selected' '^Shell (Idle|Working)'`. Go back with `drive click '#termTabs .tab' --text 'Shell 2'`, then `drive wait '#sessionList .selected' '^Shell 2'`.
 - **Exit with an error.** `drive type 'exit 3' --enter`, then `drive wait '#sessionList .selected' Error`. `drive wait term 'exited with code 3'` matches.
 - **Close.** `drive click '#sessionList .selected [data-close]'`, then `drive wait '#sessionList' '^Shell (Idle|Working)'`. `drive read '#sessionList'` no longer lists `Shell 2`. Finish with `drive evidence one-left`.
+
+- **Name from a prompt.** `drive session custom --command "node -e \"process.stdin.on('data',()=>{});console.log('up')\""`, `drive wait term '^up'`, `drive type 'Add dark mode' --enter`. `drive wait '#sessionList .selected' 'Add dark mode'` matches.
+- **Rename.** `drive press Ctrl+Shift+P`, `drive type rename`, `drive press Enter`, `drive type 'Dev server'`, `drive press Enter`. `drive wait '#sessionList .selected' 'Dev server'` matches.
 
 ## Gotchas
 

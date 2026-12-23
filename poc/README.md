@@ -17,6 +17,7 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 - `lib/changes.js`: what changed since the session started.
 - `lib/shells.js`, `lib/paths.js`, `lib/links.js`: shells, path conversion and clickable paths.
 - `lib/plans.js`: finds plans that agents write in their own folders and links each to its session.
+- `lib/prompt-line.js`: the prompt a user submits, read from their key presses. It names the session.
 - `lib/presets.js`: launch presets, in `presets.json` in the app's data folder. The file can be edited by hand.
 - `lib/agents/`: one adapter per agent.
 - `renderer/`: the UI, as plain scripts. Every action is a row in `commands.js`, which buttons, shortcuts and the palette share.

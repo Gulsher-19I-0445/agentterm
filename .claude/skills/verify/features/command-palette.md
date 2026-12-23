@@ -18,7 +18,7 @@ A user runs any action from the keyboard, also while the terminal has focus.
 
 Preconditions: baseline, and two shell sessions with prompts.
 
-- **Go to the first session.** `drive press Ctrl+1`. `drive wait '#sessionList .selected' '^Shell '` matches, without a number in the title.
+- **Go to the first session.** `drive press Ctrl+1`. `drive wait '#sessionList .selected' '^main Idle'` matches the first row.
 - **Run a command.** `drive press Ctrl+Shift+P`, `drive type 'toggle sid'`, `drive press Enter`. `drive read '#sidebar'` prints `(nothing visible)`.
 - **Focus is back.** `drive type 'echo typed-ok' --enter`, then `drive wait term '^typed-ok'`.
 - **Use the mouse.** `drive click '#activitybar [data-act="palette"]'`, then `drive click '#pickList .qi-item' --text 'Close Session'`. One session is left.

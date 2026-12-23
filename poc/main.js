@@ -69,6 +69,7 @@ ipcMain.handle('session:create', (_e, { shellKind, ...opts }) =>
   attempt(async () => ({ session: await sessions.create({ ...opts, shell: await findShell(shellKind) }) })));
 
 ipcMain.handle('session:kill', (_e, id) => sessions.close(id));
+ipcMain.handle('session:rename', (_e, { id, name }) => sessions.get(id)?.rename(name));
 ipcMain.handle('session:refresh', (_e, id) => sessions.get(id)?.refresh());
 ipcMain.handle('session:file', (_e, { id, ref }) => sessions.get(id)?.file(ref) ?? null);
 ipcMain.handle('session:links', (_e, { id, text }) => sessions.get(id)?.links(text) ?? []);

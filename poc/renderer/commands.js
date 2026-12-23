@@ -9,6 +9,7 @@ const COMMANDS = [
   { id: 'palette', title: 'Show All Commands', keys: 'Ctrl+Shift+P', run: () => showPalette() },
   { id: 'new', title: 'New Agent Session…', keys: 'Ctrl+Shift+N', run: () => openDialog() },
   { id: 'close', title: 'Close Session', keys: 'Ctrl+Shift+W', when: hasSession, run: () => closeSession(state.activeId) },
+  { id: 'rename', title: 'Rename Session…', when: hasSession, run: () => renameSession() },
   { id: 'next', title: 'Next Session', keys: 'Ctrl+PageDown', when: hasSession, run: () => activateBy(1) },
   { id: 'previous', title: 'Previous Session', keys: 'Ctrl+PageUp', when: hasSession, run: () => activateBy(-1) },
   { id: 'sidebar', title: 'Toggle Sidebar', keys: 'Ctrl+B', run: () => toggleSidebar() },
@@ -34,7 +35,7 @@ function availableCommands() {
     ...(state.presetError ? [{ id: 'presetError', title: 'Presets Were Not Loaded. Show Why…', run: () => window.alert(state.presetError) }] : []),
     ...COMMANDS.filter(c => !c.when || c.when()),
     ...state.order.map((id, i) => ({
-      id: `session:${id}`, title: `Go to Session: ${state.sessions.get(id).title}`, keys: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => activate(id),
+      id: `session:${id}`, title: `Go to Session: ${state.sessions.get(id).info.name}`, keys: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => activate(id),
     })),
     ...state.agents.filter(a => a.installed).map(a => ({ id: `start:${a.id}`, title: `New ${a.name} Session…`, run: () => openDialog({ agentId: a.id }) })),
     { id: 'start:custom', title: 'New Session with Another Command…', run: () => openDialog({ agentId: 'custom' }) },
@@ -67,7 +68,7 @@ function runShortcut(e) {
 // ---------- quick pick: a list filtered by typing ----------
 
 const quickPick = (() => {
-  let items = [];
+  let itemsFor;
   let shown = [];
   let selected = 0;
 
@@ -79,8 +80,7 @@ const quickPick = (() => {
   }
 
   function filter() {
-    const words = $('#pickInput').value.toLowerCase().split(/\s+/).filter(Boolean);
-    shown = items.filter(item => words.every(word => item.title.toLowerCase().includes(word)));
+    shown = itemsFor($('#pickInput').value);
     selected = 0;
     render();
   }
@@ -96,14 +96,15 @@ const quickPick = (() => {
 
   function wire() {
     $('#pickInput').addEventListener('input', filter);
-    $('#pickInput').addEventListener('blur', close);
+    // Switching to another window also blurs the input, but leaves it the active element.
+    $('#pickInput').addEventListener('blur', () => { if (document.activeElement !== $('#pickInput')) close(); });
     $('#pickInput').addEventListener('keydown', e => {
       if (e.key === 'Escape') { close(); focusTerminal(); }
       else if (e.key === 'Enter') pick(shown[selected]);
       else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
         selected = (selected + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
         render();
-      } else if (!$('#pickInput').value && items.some(item => item.digit === e.key)) pick(items.find(item => item.digit === e.key));
+      } else if (!$('#pickInput').value && shown.some(item => item.digit === e.key)) pick(shown.find(item => item.digit === e.key));
       else return;
       e.preventDefault();
     });
@@ -115,17 +116,25 @@ const quickPick = (() => {
     });
   }
 
-  // items: [{ title, keys, digit, run }]. A digit runs its item when it is the first key typed.
-  function open(list, placeholder) {
-    items = list;
+  // items(text) lists what to offer for the text typed so far, as [{ title, keys, digit, run }].
+  // A digit runs its item when it is the first key typed.
+  function open(items, placeholder, value = '') {
+    itemsFor = items;
     $('#pickInput').placeholder = placeholder;
-    $('#pickInput').value = '';
+    $('#pickInput').value = value;
     $('#quickPick').hidden = false;
     filter();
     $('#pickInput').focus();
+    $('#pickInput').select();
   }
 
   return { open, wire };
 })();
 
-const showPalette = () => quickPick.open(availableCommands().filter(c => c.id !== 'palette'), 'Type a command');
+// Keeps the items whose title contains every typed word.
+const matching = items => text => {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter(item => words.every(word => item.title.toLowerCase().includes(word)));
+};
+
+const showPalette = () => quickPick.open(matching(availableCommands().filter(c => c.id !== 'palette')), 'Type a command');
