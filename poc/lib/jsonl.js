@@ -11,11 +11,19 @@ class JsonLines {
   constructor(file) { this.#file = file; }
 
   // Entries on complete lines that contain one of the given texts. Lines that are not JSON are skipped.
-  async read(texts) {
-    const added = await this.#added();
-    return added.split('\n').filter(line => texts.some(text => line.includes(text))).flatMap(line => {
-      try { return [JSON.parse(line)]; } catch { return []; }
-    });
+  // Given onUnreadable, every line is parsed and it is called for each that is not JSON: a torn line may
+  // have lost the text that would have matched.
+  async read(texts, onUnreadable = null) {
+    const entries = [];
+    for (const line of (await this.#added()).split('\n')) {
+      const matches = texts.some(text => line.includes(text));
+      if (!matches && (!onUnreadable || !line.trim())) continue;
+      try {
+        const entry = JSON.parse(line);
+        if (matches) entries.push(entry);
+      } catch { onUnreadable?.(); }
+    }
+    return entries;
   }
 
   async #added() {

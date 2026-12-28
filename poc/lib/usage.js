@@ -14,6 +14,9 @@ class UsageTally {
     if (isMain) this.#last = { context: input, limit };
   }
 
+  // For a record that may have been a call.
+  addUnreadable() { this.#readable = false; }
+
   // `source` says where the agent recorded it.
   total(source, premiumRequests = null) {
     if (!this.#readable || !this.#calls.size) return { source, isReadable: this.#readable, calls: 0 };

@@ -102,7 +102,7 @@ function records({ home, vars, toNative }) {
       const files = [found.file, ...(await list(subagents)).filter(name => name.endsWith('.jsonl')).map(name => path.join(subagents, name))];
       for (const file of files) {
         if (!found.usageLogs.has(file)) found.usageLogs.set(file, new JsonLines(file));
-        for (const { type, isSidechain, message } of await found.usageLogs.get(file).read(['"assistant"'])) {
+        for (const { type, isSidechain, message } of await found.usageLogs.get(file).read(['"assistant"'], () => found.tally.addUnreadable())) {
           if (type !== 'assistant' || message?.model === '<synthetic>') continue; // a notice, not a model's reply
           const { input_tokens: fresh, cache_creation_input_tokens: written = 0, cache_read_input_tokens: cached = 0, output_tokens: output } = message?.usage ?? {};
           found.tally.add(message?.id, { input: fresh + written + cached, cached, output, isMain: file === found.file && !isSidechain });

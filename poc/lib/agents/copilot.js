@@ -63,7 +63,7 @@ function records({ home, vars, toNative }) {
       const file = path.join(dir, id, 'events.jsonl');
       if (!usages.has(id)) usages.set(id, { events: new JsonLines(file), tally: new UsageTally(), premiumRequests: null });
       const found = usages.get(id);
-      for (const { type, data } of await found.events.read(['"session.usage_record"', '"session.usage_checkpoint"'])) {
+      for (const { type, data } of await found.events.read(['"session.usage_record"', '"session.usage_checkpoint"'], () => found.tally.addUnreadable())) {
         if (type === 'session.usage_checkpoint') found.premiumRequests = data?.totalPremiumRequests;
         if (type !== 'session.usage_record') continue;
         const { accounting, inputTokens: input, cacheReadTokens: cached = 0, outputTokens: output, maxPromptTokens: limit, interactionType } = data?.usage ?? {};
