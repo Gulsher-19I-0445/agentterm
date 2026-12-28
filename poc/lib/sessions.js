@@ -115,7 +115,7 @@ class Session {
     this.#watch(root);
     this.info.startedAt = Date.now();
     const spec = launchSpec(this.#shell, command, cwd);
-    await this.#host.spawn({ id, info: this.info, ...SIZE, file: spec.file, args: spec.args, cwd: spec.cwd, env: { ...env, ...spec.env, AGENTTERM_SESSION: id } });
+    await this.#host.spawn({ id, info: this.info, ...SIZE, file: spec.file, args: spec.args, cwd: spec.cwd, env: { ...env, ...spec.env } });
   }
 
   // Goes on with a session whose program kept running while the app was closed.

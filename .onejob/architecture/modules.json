@@ -20,12 +20,14 @@
       "purpose": "The separate process that owns every PTY, the client the main process uses to reach it, and their newline-delimited JSON protocol",
       "paths": [
         "poc/host/",
-        "poc/test/host.test.js"
+        "poc/test/host.test.js",
+        "poc/test/leftovers.test.js"
       ],
       "invariants": [
         "The host process knows nothing about agents, git or windows; `info` is stored and returned without being read",
         "When the last client disconnects, for any reason, every PTY ends unless a client sent keepRunning(true)",
         "A client must send the token before anything else is handled",
+        "After a PTY ends on Windows, programs still attached to its console are ended too. One with its own console or window is not",
         "A client that attaches gets the parsed screen, never replayed raw output"
       ]
     },

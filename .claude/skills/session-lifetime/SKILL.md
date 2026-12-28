@@ -58,7 +58,7 @@ One action is one run of JavaScript between two `await`s or events. Constants sa
 1. The host handles everything a dead UI sent before it answers a new UI's `hello`. The old data is already in its pipe when the new connection is made.
 2. A live host answers `hello` within `REPLY_TIMEOUT_MS` (3 seconds). If it does not, `reattach()` finds no host, and agents that ran on are not listed while the window is open. They are listed once the user starts a session and the host answers then. Confirmed on 2026-12-23 by pausing the host process.
 3. Once `closeAll()` or `detachAll()` returns, `app.quit()` ends the process before another `create()` can connect and spawn.
-4. `kill` ends the PTY, and a PTY ends with its host process.
+4. `kill` ends the PTY, and a PTY ends with its host process. node-pty misses a program that is being started at that moment, so `poc/host/leftovers.js` ends what is left about a second later. `poc/test/leftovers.test.js` covers it. If the host process itself is ended within that second, what was left runs on.
 5. Every tracker takes time to dispose, as git trackers do.
 6. Only one UI runs at a time (`app.requestSingleInstanceLock`).
 7. The host handles a `keepRunning` message before it sees the socket that sent it close. A change of the setting and the host's knowledge of it are therefore one step.

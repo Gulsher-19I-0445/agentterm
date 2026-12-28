@@ -7,16 +7,20 @@ const net = require('net');
 const pty = require('@lydell/node-pty');
 const { Terminal } = require('@xterm/headless');
 const { SerializeAddon } = require('@xterm/addon-serialize');
+const { endLeftovers } = require('./leftovers');
 const { encode, onMessages } = require('./protocol');
 
 const { AGENTTERM_HOST_PIPE: pipe, AGENTTERM_HOST_TOKEN: token } = process.env;
 const SCROLLBACK = 10000; // lines, as many as the UI keeps
 const IDLE_EXIT_MS = 10000; // with no client and no PTY left there is nothing to host
+const SWEEP_DELAY_MS = 1000; // what ends by itself has ended by then
 
 const ptys = new Map(); // id -> { proc, screen, info, held }
 const clients = new Set();
 let keepsRunning = false; // what the last client asked for
 let idleTimer = null;
+const ended = new Set(); // ids of PTYs that may have left something running
+let isSweeping = false;
 
 function broadcast(message) {
   const line = encode(message);
@@ -25,7 +29,24 @@ function broadcast(message) {
 
 function exitWhenUnused() {
   clearTimeout(idleTimer);
-  if (!clients.size && !ptys.size) idleTimer = setTimeout(() => process.exit(0), IDLE_EXIT_MS);
+  if (!clients.size && !ptys.size && !isSweeping) idleTimer = setTimeout(() => process.exit(0), IDLE_EXIT_MS);
+}
+
+// Until nothing is found, because what is ended may have started something meanwhile.
+async function sweep() {
+  if (isSweeping) return;
+  isSweeping = true;
+  while (ended.size) {
+    await new Promise(resolve => setTimeout(resolve, SWEEP_DELAY_MS));
+    const ids = [...ended];
+    try { if (!(await endLeftovers(process.pid, ids)).length) for (const id of ids) ended.delete(id); }
+    catch (err) {
+      console.error('leftovers were not ended:', err.message);
+      ended.clear();
+    }
+  }
+  isSweeping = false;
+  exitWhenUnused();
 }
 
 // What a PTY has shown so far, for a UI that connects later. Replaying the raw output instead would repeat the
@@ -60,7 +81,7 @@ class Screen {
 }
 
 function spawn({ id, file, args, cwd, env, cols, rows, info }) {
-  const proc = pty.spawn(file, args, { name: 'xterm-256color', cwd, env, cols, rows });
+  const proc = pty.spawn(file, args, { name: 'xterm-256color', cwd, env: { ...env, AGENTTERM_SESSION: id }, cols, rows });
   const entry = { proc, screen: new Screen({ cols, rows }), info, held: null };
   ptys.set(id, entry);
   const send = message => { if (entry.held) entry.held.push(message); else broadcast(message); };
@@ -75,7 +96,8 @@ function spawn({ id, file, args, cwd, env, cols, rows, info }) {
   proc.onExit(({ exitCode }) => {
     ptys.delete(id);
     send({ type: 'exit', id, exitCode });
-    exitWhenUnused();
+    ended.add(id);
+    sweep();
   });
 }
 
