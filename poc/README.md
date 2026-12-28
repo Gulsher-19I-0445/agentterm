@@ -20,6 +20,7 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 - `lib/pull-request.js`: commits, pushes and opens a session's pull request, and follows its checks.
 - `lib/session-store.js`: remembers sessions in `sessions.json`, so they can be resumed.
 - `lib/groups.js`: named groups of open sessions, in `groups.json`.
+- `lib/json-file.js`: reads and writes those two files and `settings.json`, and starts without one it cannot read.
 - `lib/prompt-line.js`: the prompt a user submits, read from their key presses. It names the session.
 - `lib/settings.js`: the user's settings, in `settings.json`.
 - `lib/presets.js`: launch presets, in `presets.json` in the app's data folder. The file can be edited by hand.

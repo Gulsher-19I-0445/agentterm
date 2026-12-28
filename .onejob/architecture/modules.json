@@ -36,6 +36,7 @@
         "poc/lib/sessions.js",
         "poc/lib/session-store.js",
         "poc/lib/groups.js",
+        "poc/lib/json-file.js",
         "poc/lib/prompt-line.js",
         "poc/test/sessions.test.js",
         "poc/test/groups.test.js",

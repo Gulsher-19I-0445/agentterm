@@ -2,7 +2,7 @@
 // `sessions` holds ids, also of closed sessions, so that a resumed one returns to its group while that exists.
 
 const crypto = require('crypto');
-const fs = require('fs');
+const { JsonFile } = require('./json-file');
 
 const without = (group, sessionId) => ({ ...group, sessions: group.sessions.filter(id => id !== sessionId) });
 
@@ -12,13 +12,9 @@ class Groups {
   #groups;
 
   constructor(file, publish) {
-    this.#file = file;
+    this.#file = new JsonFile(file);
     this.#publish = publish;
-    try { this.#groups = JSON.parse(fs.readFileSync(file, 'utf8')); }
-    catch (err) {
-      this.#groups = [];
-      if (err.code !== 'ENOENT') fs.renameSync(file, `${file}.unreadable`);
-    }
+    this.#groups = this.#file.read() ?? [];
   }
 
   // Oldest first.
@@ -65,8 +61,7 @@ class Groups {
   }
 
   #save(groups) {
-    fs.writeFileSync(`${this.#file}.new`, JSON.stringify(groups, null, 2));
-    fs.renameSync(`${this.#file}.new`, this.#file);
+    this.#file.write(groups);
     this.#groups = groups;
     this.#publish(groups);
   }
