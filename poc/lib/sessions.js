@@ -389,7 +389,7 @@ class Sessions {
       const tracker = await continueTracking(info, this.#trackerDir(id));
       if (ended.has(id)) { await tracker.dispose(); continue; }
       info.trackedFromRestart = !tracker.isContinued;
-      this.#store.save(info);
+      try { this.#store.save(info); } catch (err) { console.error('the list of sessions was not saved:', err.message); } // the next save has it
       const session = this.#add(info, tracker, host);
       session.continue(pid);
       if (this.#isShown) await this.#show(session);

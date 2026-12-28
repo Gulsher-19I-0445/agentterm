@@ -95,4 +95,20 @@ test.describe('reattach', { concurrency: true }, () => {
     write(root, 'new.txt', 'x');
     await until(() => next.changes(id)?.includes('A new.txt'), 'later changes');
   });
+
+  test('a session that ran on is listed even if the list cannot be saved', async t => {
+    const dir = tempDir(t, 'data');
+    const app = open(t, dir);
+    const { id } = await start(app, tempDir(t));
+    await app.sessions.detachAll();
+    const blocker = path.join(dir, 'sessions.json.new'); // a folder in the place of the file that a save writes first
+    fs.mkdirSync(blocker);
+    const next = await app.restart();
+    assert.equal(next.of('session:reattached', id).length, 1);
+    next.sessions.get(id).write('echo typed-$(3+4)\r');
+    await until(() => next.text(id).includes('typed-7'), 'an answer to typing');
+    fs.rmdirSync(blocker);
+    next.sessions.get(id).rename('My work');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'sessions.json'), 'utf8'))[0].name, 'My work');
+  });
 });
