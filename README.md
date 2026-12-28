@@ -53,7 +53,7 @@ You also need at least one CLI coding agent installed. The planned adapters cove
 
 ## Roadmap
 
-There are 46 features: 21 musts, 19 shoulds and 6 parked.
+There are 47 features: 22 musts, 19 shoulds and 6 parked.
 
 ### M1: Daily driver
 
@@ -81,6 +81,7 @@ Edit and annotate plans and diffs, send feedback to the agent, and keep sessions
 Turn agent work into pull requests, run agents remotely, and install the app on other machines.
 
 - Create a pull request and watch CI (D3)
+- Session groups (A12)
 - Run agents over SSH or in WSL (G2)
 - Auto-update and installer (G6)
 
