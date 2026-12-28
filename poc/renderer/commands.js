@@ -12,6 +12,7 @@ const COMMANDS = [
   { id: 'keepAgents', title: 'Keep Agents Running When the App Closes', when: () => !state.settings.keepAgentsRunning, run: () => keepAgentsRunning(true) },
   { id: 'endAgents', title: 'End Agents When the App Closes', when: () => state.settings.keepAgentsRunning, run: () => keepAgentsRunning(false) },
   { id: 'endAll', title: 'End All Sessions and Quit', when: () => state.settings.keepAgentsRunning, run: () => api.endSessionsAndQuit() },
+  { id: 'endUnanswered', title: 'End Agents That Do Not Answer…', when: () => state.isUnanswered, run: () => endUnanswered() },
   { id: 'rename', title: 'Rename Session…', when: hasSession, run: () => renameSession() },
   { id: 'previousSessions', title: 'Show or Hide Previous Sessions', when: () => state.previous.length > 0, run: () => togglePrevious() },
   { id: 'next', title: 'Next Session', keys: 'Ctrl+PageDown', when: hasSession, run: () => activateBy(1) },

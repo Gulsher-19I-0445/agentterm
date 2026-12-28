@@ -24,6 +24,7 @@ const SIZE = { cols: 120, rows: 30 };
 const REFRESH_DELAY_MS = 300;
 const RECENTLY_ACTIVE_MS = 3000;
 const POLL_MS = 3000;
+const ANSWER_MS = 3000; // how long the window waits for the PTY host
 
 // Until its first prompt, a session is named after its branch.
 function firstName({ branch, agent }, taken) {
@@ -338,7 +339,9 @@ class Sessions {
   #byId = new Map();
   #openHost;
   #findHost;
+  #endHost;
   #hostPromise = null;
+  #isUnanswered = false; // a PTY host from before does not answer. It may run agents that are not in the list
   #closing = false;
   #keepsRunning = false; // whether programs run on when the app closes or crashes
   #isShown = false; // a window has the list of sessions
@@ -355,9 +358,10 @@ class Sessions {
     used: (id, agent, usage) => this.#byId.get(id)?.used(agent, usage),
   });
 
-  constructor({ openHost, findHost, send, dataDir }) {
+  constructor({ openHost, findHost, endHost, send, dataDir }) {
     this.#openHost = openHost;
-    this.#findHost = findHost;
+    this.#findHost = findHost; // waits for as long as it takes
+    this.#endHost = endHost;
     this.#send = send;
     this.#worktrees = path.join(dataDir, 'worktrees');
     this.#trackers = path.join(dataDir, 'trackers');
@@ -414,14 +418,36 @@ class Sessions {
   }
 
   // Call once at startup, before the window opens. Finds the sessions that kept running while the app was closed.
+  // If their host does not answer, the window opens without them, says so, and lists them once it does.
   async reattach() {
-    const host = await this.#findHost();
+    const trackers = await fs.promises.readdir(this.#trackers).catch(() => []); // before any session can start
+    const found = this.#findHost();
+    let timer;
+    const isLate = await Promise.race([found.then(() => false), new Promise(resolve => { timer = setTimeout(resolve, ANSWER_MS, true); })]);
+    clearTimeout(timer);
+    if (!isLate) return this.#continue(await found, trackers);
+    this.#isUnanswered = true;
+    found.then(async host => {
+      if (this.#closing) return host?.close();
+      this.#isUnanswered = false;
+      await this.#continue(host, trackers);
+      this.#publishUnanswered();
+      this.#publishPrevious();
+    }).catch(err => console.error('sessions were not found again:', err.message));
+  }
+
+  #publishUnanswered() { this.#send('host:unanswered', { isUnanswered: this.#isUnanswered }); }
+
+  // Ends the agents of a PTY host that does not answer.
+  async endUnanswered() { if (this.#isUnanswered) await this.#endHost(); }
+
+  async #continue(host, trackers) {
     if (host) {
       this.#hostPromise = this.#use(host);
       await this.#hostPromise;
       await this.#hooks.open(); // their hooks still use the address they were started with
     }
-    for (const id of await fs.promises.readdir(this.#trackers).catch(() => [])) {
+    for (const id of trackers) {
       if (!this.#byId.has(id)) await fs.promises.rm(this.#trackerDir(id), { recursive: true, force: true }).catch(err => console.error('cleanup failed', err.message));
     }
     this.#endGroups(group => !this.#hasOpen(group));
@@ -435,6 +461,7 @@ class Sessions {
   // For a window that has just loaded.
   async showAll() {
     this.#isShown = true;
+    this.#publishUnanswered();
     for (const session of [...this.#byId.values()]) await this.#show(session);
   }
 
@@ -500,6 +527,7 @@ class Sessions {
   }
 
   async create({ agentId, command, folder, isolate, shell }, { record, launch = command } = {}) {
+    if (this.#isUnanswered) throw new Error('Agents that were left running do not answer yet. Wait for them, or end them, to start a session');
     if (!folder || !fs.existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
     const { id: agent, name, icon } = findAgent(agentId, command);
     const real = oneWslName(fs.realpathSync.native(folder)); // short names and links would not match git's paths
@@ -570,7 +598,10 @@ class Sessions {
   }
 
   // Ends every session. The app stops after this.
-  closeAll() { return this.#stop(id => this.close(id)); }
+  async closeAll() {
+    await this.#stop(id => this.close(id));
+    await this.endUnanswered();
+  }
 
   // Leaves running sessions to the PTY host, where the next start finds them. The app stops after this.
   // Needs keepRunning(true), or the host ends them.

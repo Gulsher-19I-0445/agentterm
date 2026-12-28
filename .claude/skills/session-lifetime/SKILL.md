@@ -5,11 +5,11 @@ description: Check that no agent keeps running where the user cannot see or stop
 
 # Session lifetime
 
-**The property:** while the window is open, every running agent is in the session list. When the app closes or crashes, every agent ends, unless the user chose to keep agents running (`keepAgentsRunning`). Then the agents that were in the list run on, and no other agent starts. `End All Sessions and Quit` always ends every agent.
+**The property:** while the window is open, every running agent is in the session list. The one exception is a PTY host that does not answer when the app starts. Then the window says so, offers to end its agents, and starts no other agent until the host answers. When the app closes or crashes, every agent ends, unless the user chose to keep agents running (`keepAgentsRunning`). Then the agents that were in the list run on, and no other agent starts. `End All Sessions and Quit` always ends every agent.
 
 **The harm if it breaks:** an agent keeps editing files and spending money, and nothing on screen shows it or can stop it.
 
-The UI's main process and the PTY host are separate processes, so the property depends on the order of events between them. `SessionLifetime.tla` is a small model of those events, and TLC tries every order. `replay.js` runs seven important orders on the real `Sessions`, `PtyHost` and host process.
+The UI's main process and the PTY host are separate processes, so the property depends on the order of events between them. `SessionLifetime.tla` is a small model of those events, and TLC tries every order. `replay.js` runs eight important orders on the real `Sessions`, `PtyHost` and host process.
 
 ## Run it
 
@@ -42,10 +42,10 @@ The model was last compared with the code at that commit.
 | Code | In the model |
 |---|---|
 | `poc/main.js` `app.whenReady`, `window-all-closed` | `StartApp`, `CloseWindow`, `QuitApp`, `ChangeSetting`; constant `ReattachesFirst` |
-| `poc/lib/sessions.js` `Sessions.reattach`, `#use`, `#host` | `Reattach`, `HostOpens`, `HostFailsToOpen`, `HostLost`; constant `ListsRunning` |
+| `poc/lib/sessions.js` `Sessions.reattach`, `#continue`, `endUnanswered`, `#use`, `#host` | `Reattach`, `HostAnswers`, `EndUnanswered`, `HostOpens`, `HostFailsToOpen`, `HostLost`; constant `ListsRunning` |
 | `poc/lib/sessions.js` `Sessions.create`, `Session.start` | `StartSession`, `AskForHost`, `SpawnSession`; constant `RefusesWhenClosing` |
 | `poc/lib/sessions.js` `Sessions.close`, `closeAll`, `detachAll`, `#stop`, `keepRunning`, `Session.dispose`, `detach` | `CloseSession`, `LeaveSessions`; constants `KillsOnClose`, `ClosesEach` |
-| `poc/host/client.js` `PtyHost.find`, `open`, `spawn`, `kill`, `close` | `Reattach`, `HostOpens`, and the messages in `pipe`; constant `HostCanStall` |
+| `poc/host/client.js` `PtyHost.find`, `open`, `end`, `spawn`, `kill`, `close` | `Reattach`, `HostAnswers`, `EndUnanswered`, `HostOpens`, and the messages in `pipe`; constant `WaitsForHost` |
 | `poc/host/host.js` `handlers`, `exitWhenUnused`, `proc.onExit` | `HostHandlesMessage`, `HostEndsAbandoned`, `HostExitsUnused`, `ProgramExits`; constant `EndsAbandoned` |
 | `poc/host/protocol.js` | Messages arrive whole and in order |
 
@@ -56,12 +56,12 @@ One action is one run of JavaScript between two `await`s or events. Constants sa
 **Assumptions:**
 
 1. The host handles everything a dead UI sent before it answers a new UI's `hello`. The old data is already in its pipe when the new connection is made.
-2. A live host answers `hello` within `REPLY_TIMEOUT_MS` (3 seconds). If it does not, `reattach()` finds no host, and agents that ran on are not listed while the window is open. They are listed once the user starts a session and the host answers then. If it does not, `open()` starts a new host and overwrites the old one's address, and those agents are never listed again. Both confirmed by pausing the host process, on 2026-12-23 and 2026-12-28. A locked `pty-host.json` also makes `reattach()` find no host, but its address is kept.
+2. When `find()` says there is no host, there is none. It says so only if there is no address file, or nothing listens at its address. A host that is slow, or whose address file is locked, is waited for. Until 2026-12-28 it was taken for gone, and its agents could be lost for good.
 3. Once `closeAll()` or `detachAll()` returns, `app.quit()` ends the process before another `create()` can connect and spawn.
 4. `kill` ends the PTY, and a PTY ends with its host process. node-pty misses a program that is being started at that moment, so `poc/host/leftovers.js` ends what is left about a second later. `poc/test/leftovers.test.js` covers it. If the host process itself is ended within that second, what was left runs on.
 5. Every tracker takes time to dispose, as git trackers do.
 6. Only one UI runs at a time (`app.requestSingleInstanceLock`).
-7. The host handles a `keepRunning` message before it sees the socket that sent it close. A change of the setting and the host's knowledge of it are therefore one step.
+7. The host handles a `keepRunning` message before it sees the socket that sent it close. A change of the setting and the host's knowledge of it are therefore one step. A host that does not answer learns of a change only when it does. If the app crashes before that, its agents run on until the next start lists them.
 
 **Not covered:** programs that detach from their terminal, sessions that fail to spawn, worktrees or branches left behind, what the renderer draws, and macOS or Linux behavior.
 

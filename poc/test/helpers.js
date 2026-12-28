@@ -1,4 +1,4 @@
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -52,4 +52,20 @@ async function until(check, what, ms = 20000) {
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-module.exports = { cleanup, tempDir, tempRepo, write, git, until };
+// Runs PowerShell up to a point, and from there when the returned function is called. Windows only.
+async function inTwoSteps(first, then) {
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; ${first}; 'ready'; [void][Console]::In.ReadLine(); ${then}`],
+    { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const over = new Promise(resolve => child.once('exit', resolve));
+  await Promise.race([new Promise(resolve => child.stdout.once('data', resolve)), over.then(() => { throw new Error('PowerShell failed'); })]);
+  return () => { if (!child.stdin.writableEnded) child.stdin.end('\n'); return over; };
+}
+
+// Another program holds the file, as a virus scanner does. Returns what lets go of it.
+const holdFile = file => inTwoSteps(`$file = [IO.File]::Open('${file}', 'Open', 'Read', 'None')`, '$file.Close()');
+
+// Returns what lets the process go on.
+const pauseProcess = pid => inTwoSteps(`Add-Type -Namespace Win -Name Nt -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p);'
+  $process = Get-Process -Id ${pid}; $handle = $process.Handle; [void][Win.Nt]::NtSuspendProcess($handle)`, '[void][Win.Nt]::NtResumeProcess($handle); $process.Close()');
+
+module.exports = { cleanup, holdFile, pauseProcess, tempDir, tempRepo, write, git, until };

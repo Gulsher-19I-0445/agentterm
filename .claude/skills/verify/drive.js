@@ -273,7 +273,7 @@ async function doctor(paths) {
     const sessions = await evaluate(page, () => document.querySelectorAll('#sessionList .session-row').length);
     page.close();
     if (sessions) {
-      const host = await PtyHost.find(paths.profile);
+      const host = await PtyHost.find(paths.profile).catch(() => null);
       results.push(['PTY host answers', Boolean(host)]);
       await host?.close();
     }
@@ -324,7 +324,7 @@ async function closeApp(paths, crash = false) {
 async function stop(paths) {
   if (!fs.existsSync(paths.state)) return 'Nothing to stop.';
   const how = await closeApp(paths);
-  const host = await PtyHost.find(paths.profile); // it exits by itself 10 s after its last PTY and client are gone
+  const host = await PtyHost.find(paths.profile).catch(() => PtyHost.end(paths.profile)); // it exits by itself 10 s after its last PTY and client are gone
   if (host) {
     host.running.forEach(({ id }) => host.kill(id));
     await host.close();

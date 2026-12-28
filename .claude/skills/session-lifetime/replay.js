@@ -20,6 +20,7 @@ changes.trackGit = async (root, dir) => {
 const { PtyHost } = require(path.join(POC, 'host', 'client'));
 const { Sessions } = require(path.join(POC, 'lib', 'sessions')); // after the replacement above
 const { detectShells } = require(path.join(POC, 'lib', 'shells'));
+const { pauseProcess } = require(path.join(POC, 'test', 'helpers'));
 
 const ENDS_WITHIN_MS = 6000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -106,6 +107,21 @@ const SCENARIOS = {
     await next.closeAll();
     return listed && endsEveryAgent(dir);
   },
+  'a host that does not answer is not replaced, and its agents are listed once it does': async ({ dir, open, start }) => {
+    const first = open();
+    const { id } = await start(first);
+    await first.detachAll();
+    const goOn = await pauseProcess(JSON.parse(fs.readFileSync(path.join(dir, 'pty-host.json'), 'utf8')).pid);
+    const next = open();
+    try {
+      await next.reattach();
+      if (next.get(id) || await start(next).then(() => true, () => false)) return false;
+    } finally { await goOn(); }
+    for (let tries = 0; !next.get(id) && tries < 50; tries++) await sleep(100);
+    const listed = Boolean(next.get(id));
+    await next.closeAll();
+    return listed && endsEveryAgent(dir);
+  },
   'a session still starting when all sessions end does not start an agent': async context => {
     await leaveWhileStarting(context, app => app.closeAll());
   },
@@ -122,7 +138,7 @@ async function runScenario(scenario, shell) {
   execFileSync('git', ['init', '-q', repo]);
   const apps = [];
   const open = () => {
-    const app = new Sessions({ openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), send: () => {}, dataDir: dir });
+    const app = new Sessions({ openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir, Infinity), endHost: () => PtyHost.end(dir), send: () => {}, dataDir: dir });
     app.keepRunning(true); // or the PTY host would hide an agent that the app forgot to end
     apps.push(app);
     return app;

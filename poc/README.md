@@ -44,7 +44,7 @@ The choice is `keepAgentsRunning` in `settings.json`, in the app's data folder.
 - Worktrees are never cleaned up automatically. Remove them with `git worktree remove`. One made for a WSL session is locked, so run `git worktree unlock` first.
 - With agents kept running, files changed in a shared folder while the app is closed are listed for every session there, because nothing saw who was active.
 - Closing the window while an isolated session is still starting can leave its `agent/...` branch behind, usually with its worktree. No agent runs in it. Remove the branch with `git branch -D`, after its worktree if there is one.
-- If the PTY host takes more than 3 seconds to answer when the app starts, or its `pty-host.json` is locked, agents kept running are not shown until you start a session, and their groups are gone. If the host does not answer then either, the app starts a new one and never shows those agents again. They run on until they finish or you end them in Task Manager.
+- If the PTY host takes more than 3 seconds to answer when the app starts, or its `pty-host.json` is locked, the window opens without the agents kept running, and says so. It lists them once the host answers. No session can start until then, or until you choose `End them`. That does not work while the file is locked.
 - A session started in another session's worktree is listed under the original repo only while some session of that worktree is open or listed under `Previous`.
 - A resumed session lists only what changed since it was resumed.
 - Copilot CLI and Codex CLI conversations are matched by folder and time, so with two in one folder the wrong one can be resumed.

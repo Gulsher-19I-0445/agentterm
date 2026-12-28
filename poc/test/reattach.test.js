@@ -5,20 +5,21 @@ const path = require('path');
 const { PtyHost } = require('../host/client');
 const { Sessions } = require('../lib/sessions');
 const { detectShells } = require('../lib/shells');
-const { cleanup, tempDir, tempRepo, write, until } = require('./helpers');
+const { cleanup, holdFile, pauseProcess, tempDir, tempRepo, write, until } = require('./helpers');
 
 // One run of the app on a data folder. A second one stands for the next start.
 function open(t, dir) {
   const events = [];
   const sessions = new Sessions({
-    openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir), dataDir: dir,
+    openHost: () => PtyHost.open(dir), findHost: () => PtyHost.find(dir, Infinity), endHost: () => PtyHost.end(dir), dataDir: dir,
     send: (channel, e) => events.push({ channel, ...e }),
   });
   sessions.keepRunning(true);
   cleanup(t, () => sessions.closeAll());
+  const said = () => events.filter(e => e.channel === 'host:unanswered').at(-1)?.isUnanswered;
   const of = (channel, id) => events.filter(e => e.channel === channel && (e.id ?? e.info?.id) === id);
   return {
-    sessions, of,
+    sessions, of, said,
     text: id => of('pty:data', id).map(e => e.data).join(''),
     changes: id => of('session:changes', id).at(-1)?.changes.map(c => `${c.status} ${c.path}${c.others ? ' (others)' : ''}`),
     restart: async () => { const next = open(t, dir); await next.sessions.reattach(); await next.sessions.showAll(); return next; },
@@ -111,4 +112,62 @@ test.describe('reattach', { concurrency: true }, () => {
     next.sessions.get(id).rename('My work');
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'sessions.json'), 'utf8'))[0].name, 'My work');
   });
+
+  // Two ways a running host cannot be reached for a while. Each returns what makes it reachable again.
+  const OBSTACLES = {
+    'its host does not answer': dir => pauseProcess(address(dir).pid),
+    'the address of its host cannot be read': dir => holdFile(path.join(dir, 'pty-host.json')),
+  };
+  const address = dir => JSON.parse(fs.readFileSync(path.join(dir, 'pty-host.json'), 'utf8'));
+
+  for (const [obstacle, block] of Object.entries(OBSTACLES)) {
+    test(`an agent that ran on is not lost while ${obstacle}`, async t => {
+      const dir = tempDir(t, 'data');
+      cleanup(t, () => PtyHost.end(dir)); // also when the test fails before anything else would
+      const root = tempRepo(t);
+      const app = open(t, dir);
+      const { id } = await start(app, root);
+      const group = app.sessions.groups.create(app.sessions.get(id).info.project, 'Kept');
+      app.sessions.moveToGroup(id, group.id);
+      await app.sessions.detachAll();
+      const before = address(dir);
+      const unblock = await block(dir);
+      cleanup(t, unblock);
+
+      const next = await app.restart();
+      assert.equal(next.said(), true);
+      await assert.rejects(start(next, root), /do not answer/);
+      await unblock();
+      await until(() => next.of('session:reattached', id).length, 'the agent to be listed');
+      await until(() => next.said() === false, 'the window to hear about it');
+      assert.deepEqual(address(dir), before);
+      assert.equal(next.sessions.get(id).info.trackedFromRestart, false);
+      assert.deepEqual(next.sessions.groups.list().map(g => g.sessions), [[id]]);
+      await start(next, root);
+    });
+  }
+
+  for (const [how, end] of Object.entries({
+    'the user ends them': async app => { await app.sessions.endUnanswered(); await until(() => app.said() === false, 'the window to hear about it'); },
+    'all sessions end': app => app.sessions.closeAll(),
+  })) {
+    test(`agents whose host does not answer end when ${how}`, async t => {
+      const dir = tempDir(t, 'data');
+      cleanup(t, () => PtyHost.end(dir)); // also when the test fails before anything else would
+      const app = open(t, dir);
+      const { id } = await start(app, tempDir(t));
+      await until(() => app.sessions.get(id).launch, 'the shell to start');
+      const { pid } = app.sessions.get(id).launch;
+      await app.sessions.detachAll();
+      cleanup(t, await pauseProcess(address(dir).pid));
+      const next = await app.restart();
+      await end(next);
+      await until(() => !isRunning(pid), 'the shell to end');
+      assert.equal(await PtyHost.find(dir), null);
+    });
+  }
 });
+
+function isRunning(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}

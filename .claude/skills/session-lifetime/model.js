@@ -38,7 +38,9 @@ const added = (before, after) => (after.match(/\bs\d\b/g) || []).filter(id => !b
 // What each action means to someone reading poc/. `id` is the session it is about.
 const STEPS = {
   StartApp: () => 'The user starts the app',
-  Reattach: () => 'reattach() finishes and the window opens',
+  Reattach: (_id, _message, { silent }) => (silent === 'TRUE' ? 'The PTY host does not answer in time: the window opens with a warning' : 'reattach() finishes and the window opens'),
+  HostAnswers: () => 'reattach() hears from the PTY host, or finds that it is gone, and the warning goes away',
+  EndUnanswered: () => 'The user ends the agents that do not answer: PtyHost.end() ends the host',
   CloseWindow: (_id, _message, { ending }) => (ending === 'TRUE' ? 'The user ends all sessions: closeAll() begins' : 'The user closes the window: detachAll() begins'),
   LeaveSessions: (_id, _message, { ending }) => (ending === 'TRUE' ? 'closeAll() closes every session in #byId' : 'detachAll() lets go of every session in #byId'),
   QuitApp: () => 'The trackers are finished, #stop() ends the socket and the app quits',

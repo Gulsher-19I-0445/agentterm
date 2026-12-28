@@ -250,6 +250,7 @@ const projects = () => [...new Set(state.order.map(id => state.sessions.get(id).
 function togglePrevious() { state.showPrevious = !state.showPrevious; store.set('showPrevious', state.showPrevious); renderSessionList(); }
 
 function liveRows() {
+  if (state.isUnanswered) return `<div class="placeholder">${icon('warning')} Agents that were left running do not answer yet. They are listed here as soon as they do.<br><a data-act="endUnanswered">End them</a></div>`;
   if (!state.sessions.size) return `<div class="placeholder">No agents running.<br><a data-act="new">Start an agent session</a></div>`;
   return projects().map(project => `<div class="row project ${project === active()?.info.project ? 'current' : ''}" data-act="project:${esc(project)}" title="${esc(project)}">
       ${icon('folder')}<span class="label">${esc(baseName(project))}</span>
@@ -321,6 +322,7 @@ function renderStatus() {
     L.push(`<div class="item remote">${icon('terminal')} AgentTerm</div>`);
     R.push(`<div class="item">${state.agents.filter(a => a.installed && a.bin).length} agent CLIs detected</div>`);
   }
+  if (state.isUnanswered) R.push(`<button class="item clickable" data-act="endUnanswered" title="They may still be working, and can keep spending tokens. Click to end them">${icon('warning')} Agents do not answer</button>`);
   if (state.settings.keepAgentsRunning) R.push(`<button class="item clickable" data-act="endAgents" title="Agents keep running, and can keep spending tokens, when the app closes. Click to end them with the app instead">${icon('debug-continue')} Agents outlive the app</button>`);
   $('#statusLeft').innerHTML = L.join('');
   $('#statusRight').innerHTML = R.join('');
@@ -592,6 +594,8 @@ api.on('session:status', ({ id, status }) => {
 });
 
 api.on('session:reattached', ({ info, ...restored }) => { if (!state.sessions.has(info.id)) showSession(info, restored); });
+
+api.on('host:unanswered', ({ isUnanswered }) => { state.isUnanswered = isUnanswered; renderSessionList(); renderStatus(); });
 
 api.on('session:pullRequest', ({ id, pullRequest: found }) => {
   const s = state.sessions.get(id);
@@ -927,6 +931,12 @@ async function keepAgentsRunning(value) {
   if (!r.ok) return window.alert(r.error);
   state.settings.keepAgentsRunning = value;
   renderStatus();
+}
+
+async function endUnanswered() {
+  if (!window.confirm('End the agents that do not answer? What they are doing now is lost.')) return;
+  const r = await api.endUnanswered();
+  if (!r.ok) window.alert(`The agents were not ended. ${r.error}`);
 }
 
 async function init() {

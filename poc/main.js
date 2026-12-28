@@ -23,7 +23,8 @@ function send(channel, payload) {
 
 const sessions = new Sessions({
   openHost: () => PtyHost.open(app.getPath('userData')),
-  findHost: () => PtyHost.find(app.getPath('userData')),
+  findHost: () => PtyHost.find(app.getPath('userData'), Infinity),
+  endHost: () => PtyHost.end(app.getPath('userData')),
   send,
   dataDir: app.getPath('userData'),
 });
@@ -86,6 +87,7 @@ ipcMain.handle('session:create', (_e, { shellKind, ...opts }) =>
 
 ipcMain.handle('session:showAll', () => sessions.showAll());
 ipcMain.on('app:endSessions', () => { endSessions = true; win.close(); });
+ipcMain.handle('host:end', () => attempt(() => sessions.endUnanswered()));
 ipcMain.handle('session:previous', () => sessions.previous());
 ipcMain.handle('session:resume', (_e, id) =>
   attempt(async () => ({ session: await sessions.resume(id, await findShell(sessions.record(id)?.shell.kind)) })));

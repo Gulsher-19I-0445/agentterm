@@ -5,21 +5,26 @@ const fs = require('fs');
 const net = require('net');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const { encode, onMessages } = require('./protocol');
 
 const ADDRESS_FILE = 'pty-host.json';
 const START_TIMEOUT_MS = 10000;
 const REPLY_TIMEOUT_MS = 3000;
+const RETRY_MS = 100;
+const GONE = new Set(['ENOENT', 'ECONNREFUSED']); // no address, or nothing listens there
 
-function connect({ pipe, token }) {
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// `ms` may be Infinity: a paused host takes only a few connections, so waiting on one is better than trying again.
+function connect({ pipe, token }, ms = REPLY_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const socket = net.connect(pipe);
     const fail = err => { clearTimeout(timer); socket.destroy(); reject(err || new Error('The PTY host refused the connection')); };
     socket.on('error', fail);
     socket.once('close', () => fail());
-    const timer = setTimeout(() => fail(new Error('The PTY host did not answer')), REPLY_TIMEOUT_MS);
+    const timer = ms === Infinity ? null : setTimeout(() => fail(new Error('The PTY host did not answer')), ms);
     socket.once('connect', () => socket.write(encode({ type: 'hello', token })));
     onMessages(socket, message => {
       if (message.type === 'welcome') { clearTimeout(timer); resolve({ socket, running: message.running }); }
@@ -34,6 +39,7 @@ function startHost({ pipe, token }) {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', AGENTTERM_HOST_PIPE: pipe, AGENTTERM_HOST_TOKEN: token },
   });
   child.unref();
+  return child.pid;
 }
 
 async function connectWithin(address, ms) {
@@ -42,9 +48,17 @@ async function connectWithin(address, ms) {
     try { return await connect(address); }
     catch (err) {
       if (Date.now() > deadline) throw new Error(`The PTY host did not start: ${err.message}`);
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await sleep(50);
     }
   }
+}
+
+// Null when there is no host. Throws when the file cannot be read, because there may be one.
+function readAddress(dir) {
+  let text;
+  try { text = fs.readFileSync(path.join(dir, ADDRESS_FILE), 'utf8'); }
+  catch (err) { if (GONE.has(err.code)) return null; throw err; }
+  try { return JSON.parse(text); } catch { return null; } // the app ended while writing it, before the host had a PTY
 }
 
 function newAddress(dir) {
@@ -75,12 +89,35 @@ class PtyHost extends EventEmitter {
     });
   }
 
-  // The host left running by an earlier UI, or null.
-  static async find(dir) {
-    try {
-      const { socket, running } = await connect(JSON.parse(fs.readFileSync(path.join(dir, ADDRESS_FILE), 'utf8')));
-      return new PtyHost(socket, running);
-    } catch { return null; }
+  // The host left running by an earlier UI, or null when there is none. Throws when that is not known within `ms`:
+  // a host that does not answer may still run agents.
+  static async find(dir, ms = REPLY_TIMEOUT_MS) {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      try {
+        const address = readAddress(dir);
+        if (!address) return null;
+        const { socket, running } = await connect(address, Math.max(deadline - Date.now(), 1));
+        return new PtyHost(socket, running);
+      } catch (err) {
+        if (GONE.has(err.code)) return null;
+        if (Date.now() >= deadline) throw new Error(`Agents that were left running do not answer: ${err.message}`);
+        await sleep(RETRY_MS);
+      }
+    }
+  }
+
+  // Ends a host that does not answer, with everything it runs.
+  static async end(dir) {
+    const address = readAddress(dir);
+    if (!address) return;
+    try { (await connect(address, RETRY_MS)).socket.destroy(); }
+    catch (err) { if (GONE.has(err.code)) return; } // its process id may be another program's by now
+    if (!address.pid) throw new Error('The PTY host was started by an older version. End it in Task Manager');
+    if (process.platform !== 'win32') return void process.kill(address.pid, 'SIGKILL');
+    await new Promise((resolve, reject) => {
+      execFile('taskkill.exe', ['/PID', String(address.pid), '/T', '/F'], { windowsHide: true }, err => (err ? reject(err) : resolve()));
+    });
   }
 
   static async open(dir) {
@@ -89,8 +126,8 @@ class PtyHost extends EventEmitter {
     const address = newAddress(dir);
     if (process.platform !== 'win32') fs.rmSync(address.pipe, { force: true });
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, ADDRESS_FILE), JSON.stringify(address), { mode: 0o600 });
-    startHost(address);
+    const pid = startHost(address);
+    fs.writeFileSync(path.join(dir, ADDRESS_FILE), JSON.stringify({ ...address, pid }), { mode: 0o600 });
     const { socket, running } = await connectWithin(address, START_TIMEOUT_MS);
     return new PtyHost(socket, running);
   }

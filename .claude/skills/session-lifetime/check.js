@@ -24,7 +24,7 @@ const VARIANTS = [
   { name: 'dispose() does not kill the PTY', constants: { KillsOnClose: 'FALSE' }, breaks: SHOWS },
   { name: 'closeAll() does not close each session', constants: { ClosesEach: 'FALSE' }, breaks: ENDS },
   { name: 'the PTY host does not end what a crashed app left', constants: { EndsAbandoned: 'FALSE' }, breaks: WITH_APP },
-  { name: 'a live host can fail to answer in time (assumption 2)', constants: { HostCanStall: 'TRUE' }, breaks: SHOWS },
+  { name: 'a host that does not answer in time is taken for gone', constants: { WaitsForHost: 'FALSE' }, breaks: SHOWS },
   { name: 'no agent ever runs (the rules would hold for no reason)', rules: ['NoAgentEverRuns'], breaks: 'NoAgentEverRuns' },
 ];
 

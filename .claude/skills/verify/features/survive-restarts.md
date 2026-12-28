@@ -10,6 +10,7 @@ By default agents end when the window closes or the app crashes. A user can choo
 - `restart-screen` restores the screen and scrollback (A5).
 - `restart-changes` still compares with the files as they were when the session began (C1).
 - `restart-end` ends all agents and quits (A5).
+- `restart-unanswered` says so when the PTY host does not answer, and lists its agents once it does (A5).
 
 ## How to get to it (user POV)
 
@@ -25,6 +26,8 @@ By default agents end when the window closes or the app crashes. A user can choo
 - **Crash.** `drive restart --crash` ends the app's process instead.
 - **During work.** With `real-agents.sh`, send `wait 6` and restart at once. The answer arrives in the new window.
 - **End all.** Run the command from the palette. `drive press Enter` reports that the app closed. `drive stop` then finds no leftover sessions.
+
+- **A host that does not answer.** Hold the profile's `pty-host.json` open without sharing, from PowerShell, and `drive restart`. Wait for `#sessionList` to match `do not answer`, let go of the file, and wait for the session. `End them` asks in a native box, which the driver cannot reach.
 
 ## Gotchas
 
