@@ -492,7 +492,10 @@ class Sessions {
     const { agent, command, cwd, conversation } = record;
     const launch = canResume(conversation) ? resumeCommand(record, conversation) : command;
     const info = await this.create({ agentId: agent.id, command, folder: cwd, isolate: false, shell }, { record, launch });
-    this.forget(id);
+    try { this.forget(id); } catch (err) { // the program runs, so it must be shown. The next save leaves the old one out
+      console.error('the list of sessions was not saved:', err.message);
+      this.#publishPrevious();
+    }
     return info;
   }
 

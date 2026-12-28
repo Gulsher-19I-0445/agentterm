@@ -55,6 +55,21 @@ test.describe('resume', { concurrency: 3 }, () => {
     await until(() => text(info.id).includes(`in-${path.basename(folder)}`), 'the command to run again');
   });
 
+  test('a resumed session is shown even if the list cannot be saved', async t => {
+    const [dir, folder, shell] = [tempDir(t, 'data'), tempDir(t), await powershell()];
+    const { sessions } = open(t, dir);
+    const old = await sessions.create({ agentId: 'shell', command: '', folder, isolate: false, shell });
+    await sessions.close(old.id);
+    const rename = fs.renameSync;
+    t.mock.method(fs, 'renameSync', (from, to) => { // something holds the file when the old session is taken out
+      if (to === path.join(dir, 'sessions.json') && !fs.readFileSync(from, 'utf8').includes(old.id)) throw new Error('EPERM: in use');
+      rename(from, to);
+    });
+    const info = await sessions.resume(old.id, shell);
+    assert.equal(sessions.get(info.id).isRunning, true);
+    assert.deepEqual(sessions.previous(), []); // or a click would start a second agent on the same conversation
+  });
+
   test('a session whose folder is gone stays in the list', async t => {
     const [dir, folder, shell] = [tempDir(t, 'data'), tempDir(t), await powershell()];
     const { sessions } = open(t, dir);
