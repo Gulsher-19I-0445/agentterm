@@ -10,9 +10,11 @@ const { pathToFileURL } = require('url');
 
 const POC = path.resolve(__dirname, '..', '..', '..', 'poc');
 const { PtyHost } = require(path.join(POC, 'host', 'client'));
+const { rerunHidden } = require(path.join(POC, 'test', 'app', 'hidden'));
 
 const USAGE = `node drive.js <command> [--run NAME]        NAME defaults to "default"
-  launch                                   start the app on a new demo repo; prints its paths
+  launch [--show]                          start the app on a new demo repo; prints its paths. On Windows it is
+                                           on a hidden desktop, unless --show puts it on the screen
   restart [--crash]                        close the window, or end the app's process, and open the app again
   doctor                                   read-only: is this instance worth driving?
   session AGENT [--command C] [--isolate]  start a session through the New Agent Session dialog
@@ -218,19 +220,19 @@ async function fill(page, selector, value) {
 
 // ---------- commands ----------
 
-async function launch(paths) {
+async function launch(paths, { show = false }) {
   if (fs.existsSync(paths.state)) throw new Error(`This run already exists. Stop it first, or pick another --run name`);
   fs.rmSync(paths.scratch, { recursive: true, force: true });
   fs.mkdirSync(paths.scratch, { recursive: true });
   fs.mkdirSync(paths.evidence, { recursive: true });
   makeRepo(paths.repo);
-  try { await openApp(paths, () => /New Shell session/.test(document.querySelector('#welcome').innerText)); }
+  try { await openApp(paths, show, () => /New Shell session/.test(document.querySelector('#welcome')?.innerText)); }
   catch (err) { await stop(paths); throw err; }
   const { pid } = JSON.parse(fs.readFileSync(paths.state, 'utf8'));
   return `Ready. pid ${pid}\nrepo      ${paths.repo}\nprofile   ${paths.profile}\nclaude    ${paths.claude}\ncopilot   ${paths.copilot}\nevidence  ${paths.evidence}`;
 }
 
-async function openApp(paths, isReady) {
+async function openApp(paths, show, isReady) {
   fs.rmSync(path.join(paths.profile, 'DevToolsActivePort'), { force: true }); // names the port of the last run
   const env = { ...process.env, POC_DEBUG: '1', CLAUDE_CONFIG_DIR: paths.claude, COPILOT_HOME: paths.copilot, CODEX_HOME: paths.codex }; // not the user's own agents
   for (const name of ['ELECTRON_RUN_AS_NODE', 'POC_SCRIPT', 'POC_SCREENSHOT']) delete env[name];
@@ -241,7 +243,7 @@ async function openApp(paths, isReady) {
   ], { env, cwd: paths.repo, detached: true, stdio: ['ignore', log, log] });
   await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
   child.unref();
-  fs.writeFileSync(paths.state, JSON.stringify({ pid: child.pid, startedAt: Date.now() }));
+  fs.writeFileSync(paths.state, JSON.stringify({ pid: child.pid, startedAt: Date.now(), show }));
   const ready = async () => {
     if (!alive(child.pid)) throw new Error(`The app exited. See ${path.join(paths.evidence, 'app.log')}`);
     const page = await connect(paths).catch(() => null);
@@ -252,10 +254,13 @@ async function openApp(paths, isReady) {
 }
 
 async function restart(paths, { crash }) {
+  const show = isShown(paths);
   const how = await closeApp(paths, crash);
-  await openApp(paths, () => /agent CLIs detected/.test(document.querySelector('#statusRight').innerText) || Boolean(document.querySelector('#sessionList [data-id]')));
+  await openApp(paths, show, () => /agent CLIs detected/.test(document.querySelector('#statusRight')?.innerText) || Boolean(document.querySelector('#sessionList [data-id]')));
   return `${how} It is open again.`;
 }
+
+const isShown = paths => fs.existsSync(paths.state) && JSON.parse(fs.readFileSync(paths.state, 'utf8')).show;
 
 async function doctor(paths) {
   if (!fs.existsSync(paths.state)) throw new Error('No such run. Use launch');
@@ -351,7 +356,7 @@ const WHOLE_RUN = { launch, restart, doctor, stop };
 const ARITY = { session: 1, click: 1, select: 1, 'click-term': 1, fill: 2, type: 1, press: 1, read: 1, wait: 2, evidence: 1, launch: 0, restart: 0, doctor: 0, stop: 0 };
 
 function parse(argv) {
-  const flags = new Set(['ctrl', 'enter', 'isolate', 'crash']);
+  const flags = new Set(['ctrl', 'enter', 'isolate', 'crash', 'show']);
   const values = new Set(['run', 'text', 'command', 'timeout']);
   const args = [];
   const options = {};
@@ -369,6 +374,10 @@ function parse(argv) {
   const { command, args, options } = parse(process.argv.slice(2));
   if (ARITY[command] !== args.length) { console.error(USAGE); process.exitCode = 2; return; }
   const paths = runPaths(options.run || 'default');
+  if ((command === 'launch' && !options.show) || (command === 'restart' && !isShown(paths))) {
+    const exitCode = rerunHidden({ endLeftovers: false }); // the app outlives this command
+    if (exitCode !== null) { process.exitCode = exitCode; return; }
+  }
   let outcome;
   try {
     if (WHOLE_RUN[command]) outcome = await WHOLE_RUN[command](paths, options);

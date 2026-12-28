@@ -17,7 +17,7 @@ Pick a new run name for each task. The name keeps your instance and evidence apa
 
 ## Which check to use
 
-- `cd poc && npm test` and `npm run test:app` are the regression suites. Run them for every change. `test:app` opens a window per part for about 40 seconds. Add `-- <folder>` to keep its screenshots, and a part's name after it to run only that part. Run the two suites one after the other: together they overload the computer and time out.
+- `cd poc && npm test` and `npm run test:app` are the regression suites. Run them for every change. Neither opens a window on the user's screen. `test:app` takes about 40 seconds. Add `-- <folder>` to keep its screenshots, and a part's name after it to run only that part. `-- --show` puts its windows on the screen, for a user who wants to watch. Run the two suites one after the other: together they overload the computer and time out.
 - Use this skill for what they skip. `test:app` starts sessions and opens files by calling the page's own functions, so it never touches the New Agent Session dialog, sidebar buttons or shortcuts, and it can't be explored.
 
 ## Launch
@@ -32,7 +32,9 @@ It prints `Ready` and the run's paths once the welcome page lists agents, normal
 - app profile, including settings, worktrees and PTY host
 - Claude Code and Copilot CLI folders, so the user's own agents are never read
 
-Runs with different names work side by side. The window takes focus when it opens. Ask the user not to type into it.
+Runs with different names work side by side. On Windows the app opens on a hidden desktop, so the user can keep working. It still draws and takes the driver's input, and `drive evidence` shows what it looks like.
+
+Use `drive launch --show` only when the user wants to watch. `drive restart` keeps that choice. The window then takes focus when it opens, so ask the user not to type into it.
 
 There is no hot reload. After editing `poc/`, run `drive stop` and `drive launch`. `drive restart` reopens the app on the same profile, but the PTY host keeps its old code while a session runs.
 
@@ -77,7 +79,7 @@ Recipes for each feature are in [features/README.md](features/README.md). Read t
 
 Don't drive these:
 
-- **Browse…** and **Reveal in File Explorer** open native windows on the user's desktop that the driver can't reach.
+- **Browse…** and **Reveal in File Explorer** open native windows that the driver can't reach. On the hidden desktop nobody can close them either.
 - **Copy and paste** use the user's real clipboard. `drive press` refuses the shortcuts. `test:app` covers them with a fake clipboard.
 
 ## Evidence

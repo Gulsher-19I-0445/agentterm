@@ -2,6 +2,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+require('./hide-consoles');
 
 // Like t.after, but last in, first out: sessions close before the folders they use are deleted.
 const cleanups = new WeakMap();

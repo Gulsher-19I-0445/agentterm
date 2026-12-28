@@ -27,3 +27,4 @@ Record choices that would otherwise be questioned again.
 | 2026-12-24 | Pull requests go through `gh`, and the title and description are made from the session's name, commits and files | `gh` already holds the user's login. No agent is asked to write the text, so it costs nothing and cannot fail |
 | 2026-12-24 | A pull request commits only the files its dialog listed, and in a shared folder only the session's own | The user agreed to those. An agent may still be writing others |
 | 2026-12-24 | A hook's report beats the guess of who wrote a file, for 5 seconds after the write | A quiet agent does not look active, so a busy neighbour was credited with its file for good |
+| 2026-12-28 | On Windows, `test:app` and the verify driver open the app on a hidden desktop. `--show` puts it on the screen | Test windows took the focus while the owner was working. A hidden desktop also catches the windows of child processes, and the app needs no test-only code |

@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 
 const POC = path.resolve(__dirname, '..', '..', '..', 'poc');
+require(path.join(POC, 'test', 'hide-consoles'));
 const changes = require(path.join(POC, 'lib', 'changes'));
 const gates = new Map(); // repo -> { opened, disposed }: what trackGit and dispose wait for there, if anything
 changes.trackGit = async (root, dir) => {

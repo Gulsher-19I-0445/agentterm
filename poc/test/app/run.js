@@ -1,11 +1,13 @@
 // Drives the real app. Each *.part.js runs inside the window of its own copy of the app, on a throwaway
-// repo and profile, all at the same time. Usage: npm run test:app [-- folder for screenshots [one part's name]]
+// repo and profile, all at the same time. On Windows they are on a hidden desktop, unless you add --show.
+// Usage: npm run test:app [-- [--show] folder for screenshots [one part's name]]
 
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const fakeGh = require('../fake-gh');
+const { rerunHidden } = require('./hidden');
 
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 // The windows cover each other, and Chromium slows timers in covered windows.
@@ -55,8 +57,11 @@ function runPart(file, shots) {
 }
 
 (async () => {
-  const parts = fs.readdirSync(__dirname).filter(f => f.endsWith('.part.js') && (!process.argv[3] || f === `${process.argv[3]}.part.js`));
-  const results = await Promise.all(parts.map(f => runPart(f, process.argv[2])));
+  const hiddenExit = process.argv.includes('--show') ? null : rerunHidden({ endLeftovers: true });
+  if (hiddenExit !== null) { process.exitCode = hiddenExit; return; }
+  const [shots, part] = process.argv.slice(2).filter(arg => arg !== '--show');
+  const parts = fs.readdirSync(__dirname).filter(f => f.endsWith('.part.js') && (!part || f === `${part}.part.js`));
+  const results = await Promise.all(parts.map(f => runPart(f, shots)));
   const ok = results.length > 0 && results.every(r => r.ok);
   console.log(`\nApp checks ${ok ? 'passed' : 'FAILED'}: ${results.reduce((n, r) => n + r.passed, 0)} passed in ${results.length} parts`);
   process.exitCode = ok ? 0 : 1;
