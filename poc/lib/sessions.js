@@ -9,6 +9,7 @@ const { pathToFileURL, fileURLToPath } = require('url');
 const { canResume, findAgent, isWaiting, readHook, resumeCommand } = require('./agents');
 const { trackGit, trackSnapshot, Ownership, readVersion, isIgnored, toPosix } = require('./changes');
 const { addWorktree, currentBranch, discardWorktree, hasCommits, repoRoot } = require('./git');
+const { Groups } = require('./groups');
 const { HookServer } = require('./hook-server');
 const { findLinks, resolveFile } = require('./links');
 const { isInside, oneWslName } = require('./paths');
@@ -345,6 +346,7 @@ class Sessions {
   #worktrees;
   #trackers;
   #store;
+  #groups;
   #hooks;
   #plans = new Plans({
     sessions: () => [...this.#byId.values()].map(session => session.launch).filter(Boolean),
@@ -361,6 +363,7 @@ class Sessions {
     this.#trackers = path.join(dataDir, 'trackers');
     this.#hooks = new HookServer(dataDir, (...event) => this.#hookEvent(...event));
     this.#store = new SessionStore(path.join(dataDir, 'sessions.json'));
+    this.#groups = new Groups(path.join(dataDir, 'groups.json'), groups => send('groups:changed', groups));
   }
 
   #host() {
@@ -421,6 +424,7 @@ class Sessions {
     for (const id of await fs.promises.readdir(this.#trackers).catch(() => [])) {
       if (!this.#byId.has(id)) await fs.promises.rm(this.#trackerDir(id), { recursive: true, force: true }).catch(err => console.error('cleanup failed', err.message));
     }
+    this.#endGroups(group => !this.#hasOpen(group));
   }
 
   async #show(session) {
@@ -454,7 +458,31 @@ class Sessions {
 
   forget(id) {
     this.#store.remove(id);
+    this.#groups.takeOut(id);
     this.#publishPrevious();
+  }
+
+  get groups() { return this.#groups; }
+
+  #hasOpen(group) { return group.sessions.some(id => this.#byId.has(id)); }
+
+  // Groups are only for open sessions. A failure here must not stop a session from closing.
+  #endGroups(isOver) {
+    try { this.#groups.removeWhere(isOver); } catch (err) { console.error('groups were not saved:', err.message); }
+  }
+
+  // Moves a session into a group of its project, or out of its group when `groupId` is null.
+  moveToGroup(id, groupId) {
+    if (!groupId) return this.#groups.takeOut(id);
+    if (this.#groups.get(groupId).project !== this.#byId.get(id)?.info.project) throw new Error('A group only holds sessions of its own project');
+    this.#groups.add(groupId, id);
+  }
+
+  // The repo or folder a session in `root` is listed under. In another session's worktree, that is the repo it was made from.
+  #projectOf(root) {
+    const isSame = (a, b) => path.relative(a, b) === '';
+    const known = [...[...this.#byId.values()].map(s => s.info), ...this.#store.list()];
+    return known.find(s => s.project && isSame(s.root, root) && !isSame(s.project, root))?.project ?? root;
   }
 
   // Continues a closed session's conversation, or starts its agent again when the agent cannot do that.
@@ -474,15 +502,14 @@ class Sessions {
     const real = oneWslName(fs.realpathSync.native(folder)); // short names and links would not match git's paths
     const info = {
       id: crypto.randomUUID(), agent: { id: agent, name, icon }, command, shell,
-      folder, root: real, cwd: real, name: '', named: false, mode: 'snapshot', branch: null, worktree: null, baseBranch: null, truncated: false,
+      folder, root: real, cwd: real, name: '', named: false, project: null, mode: 'snapshot', branch: null, worktree: null, baseBranch: null, truncated: false,
       conversation: null, startedAt: Date.now(),
     };
-    if (record) for (const kept of ['name', 'named', 'folder', 'worktree', 'baseBranch', 'pullRequest', 'conversation']) info[kept] = record[kept];
+    if (record) for (const kept of ['name', 'named', 'folder', 'project', 'worktree', 'baseBranch', 'pullRequest', 'conversation']) info[kept] = record[kept];
 
     // Without isolation, a repo git will not open can still be tracked as a plain folder.
     const repo = await repoRoot(real).catch(err => { if (isolate) throw err; return null; });
-    // A resumed session may run in its worktree, but belongs to the project it was started in.
-    info.project = info.folder === folder ? repo ?? real : await repoRoot(info.folder).catch(() => null) ?? info.folder;
+    info.project ??= this.#projectOf(repo ?? real);
     const undo = [];
     try {
       if (repo) {
@@ -493,9 +520,9 @@ class Sessions {
           const [dir, branch] = [path.join(this.#worktrees, `${path.basename(repo)}-${agent}-${stamp}`), `agent/${agent}-${stamp}`];
           await addWorktree(repo, dir, branch, { forWsl: shell.kind === 'wsl' });
           undo.push(() => discardWorktree(repo, dir, branch));
-          info.worktree = info.root = dir;
+          info.worktree = info.root = fs.realpathSync.native(dir); // the data folder may be a link
           info.baseBranch = await currentBranch(repo);
-          info.cwd = path.join(dir, path.relative(repo, real));
+          info.cwd = path.join(info.root, path.relative(repo, real));
           fs.mkdirSync(info.cwd, { recursive: true }); // the folder may not be committed yet
         }
         info.branch = await currentBranch(info.root).catch(() => null);
@@ -512,6 +539,10 @@ class Sessions {
       info.name ||= firstName(info, new Set([...this.#byId.values()].map(s => s.info.name)));
       const session = this.#add(info, tracker, host);
       undo.push(() => this.close(info.id));
+      if (record) { // before the program starts, because a failure here must not leave it running unseen
+        this.#groups.replace(record.id, info.id);
+        undo.push(() => this.#groups.replace(info.id, record.id));
+      }
       const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', AGENTTERM_HOOKS: this.#hooks.address(info.id) ?? '' };
       delete env.ELECTRON_RUN_AS_NODE;
       await session.start({ command: launch, env });
@@ -530,6 +561,8 @@ class Sessions {
     const session = this.#byId.get(id);
     this.#byId.delete(id);
     await session?.dispose();
+    const projects = new Set([...this.#byId.values()].map(s => s.info.project));
+    this.#endGroups(group => !projects.has(group.project) || (group.sessions.includes(id) && !this.#hasOpen(group)));
     this.#publishPrevious();
   }
 

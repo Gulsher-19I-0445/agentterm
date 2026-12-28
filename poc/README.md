@@ -19,6 +19,7 @@ npm run test:app    # drives the real app; opens a window per part for about 25 
 - `lib/plans.js`: finds the conversations and plans agents keep in their own folders and links each to its session.
 - `lib/pull-request.js`: commits, pushes and opens a session's pull request, and follows its checks.
 - `lib/session-store.js`: remembers sessions in `sessions.json`, so they can be resumed.
+- `lib/groups.js`: named groups of open sessions, in `groups.json`.
 - `lib/prompt-line.js`: the prompt a user submits, read from their key presses. It names the session.
 - `lib/settings.js`: the user's settings, in `settings.json`.
 - `lib/presets.js`: launch presets, in `presets.json` in the app's data folder. The file can be edited by hand.
@@ -42,7 +43,8 @@ The choice is `keepAgentsRunning` in `settings.json`, in the app's data folder.
 - Worktrees are never cleaned up automatically. Remove them with `git worktree remove`. One made for a WSL session is locked, so run `git worktree unlock` first.
 - With agents kept running, files changed in a shared folder while the app is closed are listed for every session there, because nothing saw who was active.
 - Closing the window while an isolated session is still starting can leave its `agent/...` branch behind, usually with its worktree. No agent runs in it. Remove the branch with `git branch -D`, after its worktree if there is one.
-- If the PTY host takes more than 3 seconds to answer when the app starts, agents kept running are not shown until you start a session.
+- If the PTY host takes more than 3 seconds to answer when the app starts, agents kept running are not shown until you start a session, and their groups are gone.
+- A session started in another session's worktree is listed under the original repo only while some session of that worktree is open or listed under `Previous`.
 - A resumed session lists only what changed since it was resumed.
 - Copilot CLI and Codex CLI conversations are matched by folder and time, so with two in one folder the wrong one can be resumed.
 - Pull requests need the GitHub CLI and a remote named `origin`. A session has one pull request. Later commits are pushed by the user or the agent.

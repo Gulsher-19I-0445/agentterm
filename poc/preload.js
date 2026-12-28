@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = new Set(['pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:previous', 'session:pullRequest', 'session:reattached', 'session:plans', 'session:status', 'session:usage']);
+const EVENTS = new Set(['groups:changed', 'pty:data', 'pty:exit', 'session:changes', 'session:named', 'session:previous', 'session:pullRequest', 'session:reattached', 'session:plans', 'session:status', 'session:usage']);
 
 contextBridge.exposeInMainWorld('api', {
   listShells: () => ipcRenderer.invoke('shells:list'),
@@ -23,6 +23,11 @@ contextBridge.exposeInMainWorld('api', {
   forgetSession: id => ipcRenderer.invoke('session:forget', id),
   killSession: id => ipcRenderer.invoke('session:kill', id),
   renameSession: (id, name) => ipcRenderer.invoke('session:rename', { id, name }),
+  listGroups: () => ipcRenderer.invoke('groups:list'),
+  createGroup: (project, name) => ipcRenderer.invoke('groups:create', { project, name }),
+  renameGroup: (id, name) => ipcRenderer.invoke('groups:rename', { id, name }),
+  removeGroup: id => ipcRenderer.invoke('groups:remove', id),
+  moveToGroup: (id, groupId) => ipcRenderer.invoke('session:moveToGroup', { id, groupId }),
   saveFile: (id, ref, text, expected) => ipcRenderer.invoke('session:save', { id, ref, text, expected }),
   draftPullRequest: id => ipcRenderer.invoke('pullRequest:draft', id),
   createPullRequest: (id, form) => ipcRenderer.invoke('pullRequest:create', { id, form }),

@@ -30,3 +30,5 @@ Record choices that would otherwise be questioned again.
 | 2026-12-28 | No session runs without the user knowing, or without an easy way to close it | The owner's decision. It also applies to agents kept running after the app closes |
 | 2026-12-28 | HTML previews are not sanitized with DOMPurify. They run in a sandboxed frame | The owner confirmed the exception. Whether to block their network access is open, in `specs/improvements.md` |
 | 2026-12-28 | On Windows, `test:app` and the verify driver open the app on a hidden desktop. `--show` puts it on the screen | Test windows took the focus while the owner was working. A hidden desktop also catches the windows of child processes, and the app needs no test-only code |
+| 2026-12-28 | A group lists its sessions' ids, also of closed ones. Sessions do not know their group | Removing a group is one write that touches no session, and a resumed session takes the old one's place |
+| 2026-12-28 | A group ends with its last open session, so it outlives a restart only if its agents do | The owner's decision: groups are only for managing running sessions |

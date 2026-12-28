@@ -37,6 +37,7 @@ Each file has an H1 and one paragraph, then four H2s in this order: `Sub-feature
 - [Comments](comments.md): comment on a document or a diff and send it to the agent (B5, D4).
 - [Agent hooks](hooks.md): let agents report their status and files (E2, A2, C1).
 - [Workspaces](workspaces.md): sessions grouped by project, each with its own layout (A7).
+- [Session groups](groups.md): named groups of sessions inside a project (A12).
 - [Panes](panes.md): show up to four sessions at once (A4).
 - [Sessions that survive restarts](survive-restarts.md): close or crash the app and find the agents again (A5).
 - [Resume](resume.md): continue a closed session's conversation (A6).

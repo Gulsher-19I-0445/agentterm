@@ -31,6 +31,7 @@ AgentTerm is built around three problems with running several coding agents at o
 | Windows shells (G1) | Done | |
 | Sessions that survive restarts (A5, M2) | Done, as a setting. By default agents end with the app | |
 | Workspaces per project (A7, M2) | Done | |
+| Session groups (A12, M3) | Done | |
 | Usage meter (E4, M2) | Done for Claude Code and Copilot CLI | |
 | Edit markdown in place (B7, M2) | Done | |
 | Comments on specs and diffs (B5, D4, M2) | Done | |

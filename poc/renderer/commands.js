@@ -55,6 +55,7 @@ function availableCommands() {
     ...state.order.map((id, i) => ({
       id: `session:${id}`, title: `Go to Session: ${state.sessions.get(id).info.name}`, keys: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => activate(id),
     })),
+    ...groups.commands(),
     ...projects().map(p => ({ id: `project:${p}`, title: `Go to Project: ${baseName(p)}`, run: () => activate(panes.lastActive(p)) })),
     ...state.previous.flatMap(p => [
       { id: `resume:${p.id}`, title: `Resume Session: ${p.name}`, run: () => resumeSession(p.id) },
@@ -160,5 +161,9 @@ const matching = items => text => {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   return items.filter(item => words.every(word => item.title.toLowerCase().includes(word)));
 };
+
+// Asks for a name in the quick pick, and calls `use` with it.
+const askName = (verb, placeholder, value, use) =>
+  quickPick.open(text => (text.trim() ? [{ title: `${verb} "${text.trim()}"`, run: () => use(text.trim()) }] : []), placeholder, value);
 
 const showPalette = () => quickPick.open(matching(availableCommands().filter(c => c.id !== 'palette')), 'Type a command');

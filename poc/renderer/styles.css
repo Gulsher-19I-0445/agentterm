@@ -127,6 +127,11 @@ body.no-sidebar #sidebar, body.no-sidebar #sashLeft { display: none; }
 .state.needs-you { color: #ffb224; font-weight: 600; }
 .state.error { color: #f14c4c; font-weight: 600; }
 .row.others { padding-left: 14px; }
+.row.group { padding-left: 12px; }
+.row.group .info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row.group .sub .state { margin-left: 0; }
+.grouped .session-row { padding-left: 32px; }
+.grouped .pull-request { padding-left: 48px; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(55, 148, 255, 0); } }
 
 .sash { width: 4px; flex: none; margin: 0 -2px; z-index: 5; cursor: ew-resize; position: relative; }

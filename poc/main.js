@@ -92,6 +92,11 @@ ipcMain.handle('session:resume', (_e, id) =>
 ipcMain.handle('session:forget', (_e, id) => sessions.forget(id));
 ipcMain.handle('session:kill', (_e, id) => sessions.close(id));
 ipcMain.handle('session:rename', (_e, { id, name }) => sessions.get(id)?.rename(name));
+ipcMain.handle('groups:list', () => sessions.groups.list());
+ipcMain.handle('groups:create', (_e, { project, name }) => attempt(() => ({ group: sessions.groups.create(project, name) })));
+ipcMain.handle('groups:rename', (_e, { id, name }) => attempt(() => sessions.groups.rename(id, name)));
+ipcMain.handle('groups:remove', (_e, id) => attempt(() => sessions.groups.remove(id)));
+ipcMain.handle('session:moveToGroup', (_e, { id, groupId }) => attempt(() => sessions.moveToGroup(id, groupId)));
 ipcMain.handle('session:refresh', (_e, id) => sessions.get(id)?.refresh());
 ipcMain.handle('session:file', (_e, { id, ref }) => sessions.get(id)?.file(ref) ?? null);
 ipcMain.handle('session:save', (_e, { id, ref, text, expected }) => attempt(() => sessions.get(id).save(ref, text, expected)));

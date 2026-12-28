@@ -48,6 +48,8 @@ const state = {
   hookAgents: [],        // agents whose hooks the app can install
   sessions: new Map(),   // id -> session ui state
   order: [],
+  groups: [],            // of every project, as the main process lists them
+  collapsedGroups: store.get('collapsedGroups', []),
   settings: {},          // the main process keeps them
   previous: [],          // closed sessions that can be resumed or started again
   showPrevious: store.get('showPrevious', true),
@@ -137,9 +139,8 @@ function showSession(info, restored) {
     term.write(restored.screen, () => { ses.isRestoring = false; panes.fit(); });
   }
   state.sessions.set(info.id, ses);
-  // Sessions of one project stay together.
-  const last = state.order.findLastIndex(id => state.sessions.get(id).info.project === info.project);
-  state.order.splice(last < 0 ? state.order.length : last + 1, 0, info.id);
+  state.order.push(info.id);
+  groups.sortSessions();
 
   term.onData(d => api.write(info.id, d));
   terminalInput.attachClipboard(term, pane);
@@ -194,7 +195,7 @@ const focusTerminal = () => active()?.term.focus();
 
 function renameSession() {
   const { id, name } = active().info;
-  quickPick.open(text => (text.trim() ? [{ title: `Rename to "${text.trim()}"`, run: () => api.renameSession(id, text.trim()) }] : []), 'Session name', name);
+  askName('Rename to', 'Session name', name, text => api.renameSession(id, text));
 }
 
 // ---------- rendering: chrome ----------
@@ -234,10 +235,11 @@ function renderSessionList() {
 
 function previousRows() {
   if (!state.previous.length) return '';
+  const group = p => { const g = groups.of(p.id); return g ? `${esc(g.name)} · ` : ''; };
   const rows = state.previous.map(p => `<div class="row session-row" data-act="resume:${p.id}" title="${p.resumes ? 'Resume this conversation' : 'Start again in the same folder'} — ${esc(p.folder)}">
       ${icon(p.agent.icon)}
       <div class="info"><span class="label">${esc(p.name)}</span>
-        <span class="sub">${esc(p.agent.name)} · ${esc(baseName(p.folder))} · ${new Date(p.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></div>
+        <span class="sub">${esc(p.agent.name)} · ${esc(baseName(p.folder))} · ${group(p)}${new Date(p.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></div>
       <div class="row-actions"><button class="icon-btn small" data-act="forget:${p.id}" title="Remove from this list">${icon('close')}</button></div></div>`);
   return `<div class="row others" data-act="previousSessions">${icon(state.showPrevious ? 'chevron-down' : 'chevron-right')}<span class="label muted">Previous (${rows.length})</span></div>`
     + (state.showPrevious ? rows.join('') : '');
@@ -250,7 +252,9 @@ function togglePrevious() { state.showPrevious = !state.showPrevious; store.set(
 function liveRows() {
   if (!state.sessions.size) return `<div class="placeholder">No agents running.<br><a data-act="new">Start an agent session</a></div>`;
   return projects().map(project => `<div class="row project ${project === active()?.info.project ? 'current' : ''}" data-act="project:${esc(project)}" title="${esc(project)}">
-      ${icon('folder')}<span class="label">${esc(baseName(project))}</span></div>${panes.idsIn(project).map(sessionRow).join('')}`).join('');
+      ${icon('folder')}<span class="label">${esc(baseName(project))}</span>
+      <div class="row-actions"><button class="icon-btn small" data-act="newGroup:${esc(project)}" title="New group">${icon('new-folder')}</button></div></div>`
+    + panes.idsIn(project).filter(id => !groups.of(id)).map(sessionRow).join('') + groups.inProject(project).map(groups.rows).join('')).join('');
 }
 
 function sessionRow(id) {
@@ -261,7 +265,8 @@ function sessionRow(id) {
     ${sessionDot(s)}
     <div class="info"><span class="label">${esc(s.info.name)} <span class="state ${s.status}">${SESSION_STATUS[s.status].label}</span></span>
       <span class="sub"><span>${where}</span> · ${n} change${n === 1 ? '' : 's'}</span></div>
-    <div class="row-actions"><button class="icon-btn small" data-close="${id}" title="Close session">${icon('close')}</button></div></div>${pullRequest.row(s)}`;
+    <div class="row-actions"><button class="icon-btn small" data-act="move:${id}" title="Move to group">${icon('move')}</button>
+      <button class="icon-btn small" data-close="${id}" title="Close session">${icon('close')}</button></div></div>${pullRequest.row(s)}`;
 }
 
 function changeRow(c, view, selectedRel) {
@@ -595,6 +600,8 @@ api.on('session:pullRequest', ({ id, pullRequest: found }) => {
   renderSessionList();
 });
 
+api.on('groups:changed', list => groups.update(list));
+
 api.on('session:previous', previous => { state.previous = previous; renderSessionList(); });
 
 api.on('session:usage', ({ id, agent, usage }) => {
@@ -860,7 +867,7 @@ function wire() {
     }
   });
 
-  $('#sessionList').addEventListener('dblclick', e => { if (!e.target.closest('[data-close]') && e.target.closest('[data-id]')) runCommand('rename'); });
+  $('#sessionList').addEventListener('dblclick', e => { if (!e.target.closest('button') && e.target.closest('[data-id]')) runCommand('rename'); });
   $('#mdBody').addEventListener('click', e => {
     const a = e.target.closest('a[href]');
     if (!a) return;
@@ -928,7 +935,7 @@ async function init() {
   if (!state.shells.some(s => s.kind === state.shellKind)) state.shellKind = state.shells[0].kind;
   state.agents = await api.detectAgents(state.shellKind);
   state.dialogAgent = (state.agents.find(a => a.installed && a.bin) || state.agents[0]).id;
-  [state.previous, state.hookAgents] = await Promise.all([api.previousSessions(), api.hookAgents()]);
+  [state.previous, state.hookAgents, state.groups] = await Promise.all([api.previousSessions(), api.hookAgents(), api.listGroups()]);
   await loadPresets();
   renderAll();
   await api.showAllSessions();

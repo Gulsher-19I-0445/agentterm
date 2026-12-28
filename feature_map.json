@@ -203,17 +203,17 @@
     },
     {
       "id": "A12", "title": "Session groups", "group": "terminals", "pain_point": "P1",
-      "priority": "must", "effort": "M", "milestone": "M3", "status": "todo", "passes": false,
+      "priority": "must", "effort": "M", "milestone": "M3", "status": "done", "passes": true,
       "summary": "Named groups of sessions inside a project, such as Implementation and Review, that expand to show what each agent is doing.",
       "depends_on": ["A7"],
       "acceptance": [
         "Groups can be created, renamed and removed, and a session can be moved into, between and out of them. Removing a group keeps its sessions running",
         "An expanded group shows each session's name, status, branch and change count, and clicking one focuses its terminal",
         "A collapsed group shows how many of its sessions are in each state, including Needs you",
-        "Groups and their sessions are kept after an app restart, and a resumed session returns to its group",
+        "A group ends when its last open session closes. Groups whose agents keep running are kept after an app restart, and a resumed session returns to its group while that group exists",
         "A session started in another session's worktree is listed under the original repo, so it can join the same group"
       ],
-      "notes": "Groups are optional, and a second level inside a project, so a group cannot span projects. Every group action is also a palette command. A reviewer started with isolation gets a worktree from the last commit and does not see the implementer's changes, so it has to start in the implementer's worktree. Today that is listed as a separate project, because create() in poc/lib/sessions.js takes the worktree as the repo. Not included: a live line of output per session (the owner's choice), sending a prompt to a group (A11), and handing work from one agent to another."
+      "notes": "Groups are optional, and a second level inside a project, so a group cannot span projects. Every group action is also a palette command. A reviewer started with isolation gets a worktree from the last commit and does not see the implementer's changes, so it has to start in the implementer's worktree. It is listed under the original repo while some session of that worktree is open or under Previous. The owner changed the fourth criterion on 2026-12-28, because groups are only for managing running sessions. Not included: a live line of output per session (the owner's choice), sending a prompt to a group (A11), and handing work from one agent to another."
     },
     {
       "id": "B1", "title": "Watch agents' hidden plan folders", "group": "specs", "pain_point": "P2",
