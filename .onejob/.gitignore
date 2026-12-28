@@ -1,0 +1,4 @@
+# Task records, logs and machine details stay on this machine.
+local/
+tasks/
+config.local.json

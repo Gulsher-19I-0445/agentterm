@@ -1,0 +1,236 @@
+{
+  "modules": [
+    {
+      "name": "app-shell",
+      "purpose": "The Electron main process and preload: owns the window, routes IPC to sessions, and decides at quit whether agents end or run on",
+      "paths": [
+        "poc/main.js",
+        "poc/preload.js",
+        "poc/package.json",
+        "poc/package-lock.json"
+      ],
+      "invariants": [
+        "The only app code that imports Electron. It passes Electron's paths and the PTY host into lib/ as arguments",
+        "reattach() finishes before the window is created, and only one UI runs at a time (single-instance lock)",
+        "The renderer stays sandboxed: contextIsolation on, nodeIntegration off, navigation and new windows blocked, only http(s) links leave the app"
+      ]
+    },
+    {
+      "name": "pty-host",
+      "purpose": "The separate process that owns every PTY, the client the main process uses to reach it, and their newline-delimited JSON protocol",
+      "paths": [
+        "poc/host/",
+        "poc/test/host.test.js"
+      ],
+      "invariants": [
+        "The host process knows nothing about agents, git or windows; `info` is stored and returned without being read",
+        "When the last client disconnects, for any reason, every PTY ends unless a client sent keepRunning(true)",
+        "A client must send the token before anything else is handled",
+        "A client that attaches gets the parsed screen, never replayed raw output"
+      ]
+    },
+    {
+      "name": "sessions",
+      "purpose": "A session's whole life: create, isolate in a worktree, name, show, reattach, resume, save files, close. Wires every other lib module together",
+      "paths": [
+        "poc/lib/sessions.js",
+        "poc/lib/session-store.js",
+        "poc/lib/prompt-line.js",
+        "poc/test/sessions.test.js",
+        "poc/test/reattach.test.js",
+        "poc/test/resume.test.js",
+        "poc/test/save.test.js",
+        "poc/test/prompt-line.test.js",
+        ".claude/skills/session-lifetime/"
+      ],
+      "invariants": [
+        "Every program the PTY host runs is in the session list while the window is open; one that no session started is killed",
+        "In create(), nothing is awaited between the #closing check and host.spawn, or an agent can start after the app has let go of its sessions",
+        "A failed create() undoes its worktree, branch and tracker",
+        "Never imports host/ or Electron; the host arrives through openHost and findHost",
+        "After a change here, in host/ or in main.js startup and quit, run the session-lifetime check"
+      ]
+    },
+    {
+      "name": "status",
+      "purpose": "Works out Working, Needs you, Idle, Exited or Error from the terminal stream and hook events",
+      "paths": [
+        "poc/lib/status.js",
+        "poc/test/status.test.js"
+      ],
+      "invariants": [
+        "Signals are stored as facts, and deriveStatus() is the only place that ranks them",
+        "Prompts are matched on the rendered screen, with agent wording supplied by the caller through isWaiting"
+      ]
+    },
+    {
+      "name": "change-tracking",
+      "purpose": "What differs in a folder since the session started, and which session a write in a shared folder belongs to. Also the git helpers",
+      "paths": [
+        "poc/lib/changes.js",
+        "poc/lib/git.js",
+        "poc/test/changes.test.js"
+      ],
+      "invariants": [
+        "Tracking never touches the user's index, stash or object store",
+        "Earlier uncommitted edits are never listed as the session's changes",
+        "A session's own possible change is never hidden"
+      ]
+    },
+    {
+      "name": "agent-adapters",
+      "purpose": "Everything specific to one agent: command, resume command, prompt wording, conversation and plan files, usage records, hook setup. Also the JSON-lines reader and the usage sums they use",
+      "paths": [
+        "poc/lib/agents/",
+        "poc/lib/jsonl.js",
+        "poc/lib/usage.js",
+        "poc/test/usage.test.js"
+      ],
+      "invariants": [
+        "An adapter is optional in every part: an agent without one still runs as a plain terminal",
+        "Agents' files are untrusted: paths read from them must pass isLocal before being opened, and a conversation id is checked before it goes into a command",
+        "A usage figure is exact or missing, never a guess",
+        "Claude Code plan locations are read from its transcript, not worked out from plansDirectory (specs/decisions.md, 2026-12-22)"
+      ]
+    },
+    {
+      "name": "agent-records",
+      "purpose": "Polls agents' own folders through the adapters and links each conversation, its plans and its usage to a session",
+      "paths": [
+        "poc/lib/plans.js",
+        "poc/lib/processes.js",
+        "poc/test/plans.test.js",
+        "poc/test/plans-match.test.js",
+        "poc/test/plans-wsl.test.js"
+      ],
+      "invariants": [
+        "Names no agent; reaches them only through AGENTS and records()",
+        "Each agent has its own loop, so a slow or failing one does not hold up the others"
+      ]
+    },
+    {
+      "name": "hooks",
+      "purpose": "Receives agents' hook events on a loopback port, and installs or removes the hooks in their settings",
+      "paths": [
+        "poc/lib/hook-server.js",
+        "poc/lib/hook-setup.js",
+        "poc/test/hooks.test.js"
+      ],
+      "invariants": [
+        "Hooks only add precision: if the server cannot start, sessions work without it",
+        "A hook does nothing for an agent started outside AgentTerm",
+        "Settings are written only if they are still what the user was shown"
+      ]
+    },
+    {
+      "name": "pull-requests",
+      "purpose": "Drafts, commits, pushes and opens a session's pull request with gh, then polls its checks",
+      "paths": [
+        "poc/lib/pull-request.js",
+        "poc/test/pull-request.test.js",
+        "poc/test/fake-gh.js"
+      ],
+      "invariants": [
+        "Commits only files the dialog listed, and in a shared folder only the session's own",
+        "create() can be repeated after a failure"
+      ]
+    },
+    {
+      "name": "shells-and-paths",
+      "purpose": "Finds and launches PowerShell, pwsh, Git Bash and WSL, converts paths between them, and finds paths and URLs in terminal output",
+      "paths": [
+        "poc/lib/shells.js",
+        "poc/lib/paths.js",
+        "poc/lib/links.js",
+        "poc/test/links.test.js"
+      ],
+      "invariants": [
+        "A path from untrusted text is never opened on a network share, because Windows would send the user's credentials (isLocal)",
+        "Every shell difference is a row in SHELLS; callers do not build shell arguments",
+        "WSL shares always use the \\\\wsl.localhost form (oneWslName)"
+      ]
+    },
+    {
+      "name": "user-config",
+      "purpose": "The user's settings and launch presets, in JSON files they may edit by hand",
+      "paths": [
+        "poc/lib/settings.js",
+        "poc/lib/presets.js",
+        "poc/test/settings.test.js",
+        "poc/test/presets.test.js"
+      ],
+      "invariants": [
+        "A file with a mistake is never overwritten: presets refuse to save over it, settings set it aside",
+        "keepAgentsRunning defaults to false"
+      ]
+    },
+    {
+      "name": "documents",
+      "purpose": "Renders untrusted markdown safely, and edits it beside a live preview",
+      "paths": [
+        "poc/renderer/markdown.js",
+        "poc/renderer/markdown-editor.js",
+        "poc/test/app/documents.part.js",
+        "poc/test/app/markdown-editor.part.js"
+      ],
+      "invariants": [
+        "HTML made from a document goes through DOMPurify in an inert document before it reaches the page",
+        "Nothing in rendered markdown loads from the network or a share (HTML previews are different: see overview.md)",
+        "A file is saved only when the user asks, and only if it still holds what they started from"
+      ]
+    },
+    {
+      "name": "feedback",
+      "purpose": "The one comment model for documents and diffs, and the one way comments reach an agent",
+      "paths": [
+        "poc/renderer/comments.js",
+        "poc/test/app/comments.part.js"
+      ],
+      "invariants": [
+        "Quotes are stripped of control characters, so a document cannot end the paste and run something",
+        "New sources of feedback add to s.comments and use send(); there is no second path"
+      ]
+    },
+    {
+      "name": "ui",
+      "purpose": "The rest of the window: session list, terminals, panes, outputs, dialogs, usage meter and the command table",
+      "paths": [
+        "poc/renderer/"
+      ],
+      "invariants": [
+        "Reaches the system only through window.api from preload.js",
+        "Every action is a row in COMMANDS; a button names it with data-act",
+        "Anything put into innerHTML is escaped with esc() or comes from the documents module"
+      ]
+    },
+    {
+      "name": "test-harness",
+      "purpose": "The suite that drives the real app, shared test helpers and stand-in programs, and the verify skill",
+      "paths": [
+        "poc/test/",
+        ".claude/skills/verify/"
+      ],
+      "invariants": [
+        "The app suite and the verify skill run on throwaway repos, profiles and agent folders, and never open the user's browser"
+      ]
+    },
+    {
+      "name": "project-docs",
+      "purpose": "Scope, rules and decisions. feature_map.json wins over README.md, and specs/decisions.md is where decisions are recorded",
+      "paths": [
+        "CLAUDE.md",
+        "README.md",
+        "poc/README.md",
+        "feature_map.json",
+        "specs/",
+        ".gitignore"
+      ],
+      "invariants": [
+        "priority, milestone and acceptance in feature_map.json change only when the owner says so"
+      ]
+    }
+  ],
+  "syncedTree": "2c29abb2b168ad3975cb54c5ae6d3303321fb827",
+  "syncedCommit": "d60096110efe7c0966e8dfa1b8b8ac428b8667ee",
+  "syncedAt": "2026-12-28T10:16:19.540Z"
+}
