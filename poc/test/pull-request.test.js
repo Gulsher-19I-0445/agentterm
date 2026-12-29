@@ -65,12 +65,13 @@ test('in a shared folder only the session\'s own changes are committed', async t
   write(root, 'a.txt', 'the session\n');
   write(root, 'b.txt', 'the user, staged\n');
   git(root, 'add', 'b.txt');
-  const { pr } = pullRequest(t, { root, worktree: null, name: 'work', named: false }, ['a.txt']);
+  for (const name of ['c.txt', 'd.txt']) write(root, name, 'another session, perhaps\n');
+  const { pr } = pullRequest(t, { root, worktree: null, name: 'work', named: false }, [{ path: 'a.txt', owner: 'own' }, { path: 'c.txt', owner: 'unclear' }, { path: 'd.txt', owner: 'others' }]);
   const draft = await pr.draft();
-  assert.deepEqual(draft.files.map(f => f.path), ['a.txt']);
-  await pr.create({ ...draft, files: ['a.txt', 'b.txt'] });
+  assert.deepEqual([draft.files.map(f => f.path), draft.leftOut], [['a.txt'], ['c.txt']]);
+  await pr.create({ ...draft, files: ['a.txt', 'b.txt', 'c.txt', 'd.txt'] });
   assert.equal(git(remote, 'diff', '--name-only', 'main', 'work').trim(), 'a.txt');
-  assert.equal(git(root, 'status', '--porcelain').trim(), 'M  b.txt');
+  assert.equal(git(root, 'status', '--porcelain').trim(), 'M  b.txt\n?? c.txt\n?? d.txt');
 });
 
 test('says why there can be no pull request', async t => {
@@ -79,6 +80,9 @@ test('says why there can be no pull request', async t => {
   await assert.rejects(pr.draft(), /works on main itself/);
   git(root, 'switch', '-q', '-c', 'empty');
   await assert.rejects(pr.draft(), /nothing to put/);
+  write(root, 'both.txt', 'x\n');
+  const { pr: unclear } = pullRequest(t, { root, worktree: null, name: 'empty', named: false }, [{ path: 'both.txt', owner: 'unclear' }]);
+  await assert.rejects(unclear.draft(), /nothing to put[^]*could be from another session[^]*both\.txt/);
   git(root, 'remote', 'remove', 'origin');
   await assert.rejects(pr.draft(), /no remote/);
 });

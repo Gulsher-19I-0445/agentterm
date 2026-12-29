@@ -290,7 +290,7 @@ body.no-outputs #outputs, body.no-outputs #sashRight { display: none; }
 .quick-input.wide { width: 860px; }
 #prBranch { white-space: nowrap; color: var(--fg-muted); }
 #prBody { width: 100%; resize: vertical; background: var(--input-bg); color: var(--fg); border: 1px solid var(--border); border-radius: 2px; padding: 6px 8px; font: 12px "Cascadia Code", Consolas, monospace; }
-#prFiles { margin-top: 6px; font-size: 12px; color: var(--fg-muted); max-height: 60px; overflow: auto; overflow-wrap: anywhere; }
+#prFiles { margin-top: 6px; font-size: 12px; color: var(--fg-muted); max-height: 60px; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; }
 .pull-request { padding-left: 28px; font-size: 12px; color: var(--fg-muted); }
 .pull-request.fail .codicon, .pull-request.cancel .codicon { color: var(--deleted); }
 .pull-request.pass .codicon { color: var(--added); }

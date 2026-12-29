@@ -32,3 +32,4 @@ drive launch
 
 - Checks are read every 30 seconds, and every 2 minutes once all have finished.
 - A relative remote path does not work from a worktree.
+- In a shared folder the dialog commits only the session's own files. It names the ones it leaves out because they could be from another session.

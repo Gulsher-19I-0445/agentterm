@@ -230,51 +230,43 @@ async function trackSnapshot(root, dir, { limit = MAX_SNAPSHOT_FILES } = {}) {
 }
 
 // ---------- sessions sharing a folder ----------
-// The file system does not say who wrote a file, so a write is credited to whichever session was active.
-// A file is only called someone else's when this session was quiet and another was not, or when another
-// session's agent reported the write. Once a session is sure to have written a file it keeps it.
+// The file system does not say who wrote a file, so a write is credited by which sessions were active. Every
+// changed file has one owner, as this session sees it:
+//   own      only this session was active, its agent reported the write, or no session was active
+//   unclear  it could be this session's or another's
+//   others   only another session was active, or another session's agent reported the write
+// Once a session is sure to have written a file it keeps it.
 
 const REPORT_DELAY_MS = 5000; // a hook reports a file just after it was written
 
 class Ownership {
-  #mine = new Set();
-  #sureSince = new Map(); // the part of #mine that no other session seemed able to write -> when that was first so
-  #others = new Set();
-  #reported = new Set(); // the part of #others that another agent reported
+  #files; // path -> { owner, since: when it became this session's own, isReported: by another agent }
 
-  constructor(saved = {}) {
-    this.#mine = new Set(saved.mine);
-    this.#sureSince = new Map(saved.sureSince);
-    this.#others = new Set(saved.others);
-    this.#reported = new Set(saved.reported);
-  }
+  // Starts empty when what an earlier version saved has another form.
+  constructor(saved) { this.#files = new Map(Array.isArray(saved) ? saved : []); }
 
-  toJSON() { return { mine: [...this.#mine], sureSince: [...this.#sureSince], others: [...this.#others], reported: [...this.#reported] }; }
+  toJSON() { return [...this.#files]; }
+
+  of(rel) { return this.#files.get(rel)?.owner ?? 'own'; }
 
   written(rel, { active, othersActive }) {
-    if (active && !(othersActive && this.#reported.has(rel))) {
-      this.#mine.add(rel);
-      if (!othersActive && !this.#sureSince.has(rel)) this.#sureSince.set(rel, Date.now());
-      this.#others.delete(rel);
-    } else if (othersActive && !this.#mine.has(rel)) this.#others.add(rel);
+    const known = this.#files.get(rel);
+    if (known?.owner === 'own') return;
+    if (active && !othersActive) this.#files.set(rel, { owner: 'own', since: Date.now() });
+    else if (active && !known?.isReported) this.#files.set(rel, { owner: 'unclear' });
+    else if (othersActive && !known) this.#files.set(rel, { owner: 'others' });
   }
+
+  // Changed while the app was closed and could not see who was active.
+  unseen(rel) { if (!this.#files.has(rel)) this.#files.set(rel, { owner: 'unclear' }); }
 
   // An agent's own report of what it wrote. It corrects a guess about that same write: an agent that was quiet
   // for a while did not seem active. `mine` says whether it was this session's agent.
   reported(rel, mine) {
-    if (mine) {
-      this.#mine.add(rel);
-      this.#sureSince.set(rel, 0);
-      this.#others.delete(rel);
-    } else if (!(Date.now() - this.#sureSince.get(rel) >= REPORT_DELAY_MS)) {
-      this.#sureSince.delete(rel);
-      this.#mine.delete(rel);
-      this.#others.add(rel);
-      this.#reported.add(rel);
-    }
+    const known = this.#files.get(rel);
+    if (mine) this.#files.set(rel, { owner: 'own', since: 0 });
+    else if (known?.owner !== 'own' || Date.now() - known.since < REPORT_DELAY_MS) this.#files.set(rel, { owner: 'others', isReported: true });
   }
-
-  isOthers(rel) { return this.#others.has(rel); }
 }
 
 module.exports = { trackGit, trackSnapshot, walk, Ownership, readVersion, isIgnored, toPosix };

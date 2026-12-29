@@ -63,7 +63,7 @@ runPart(async () => {
   await prompt(helper);
   type(helper, 'Set-Content src\\app.js "const added = 1;"');
   activate(code.info.id);
-  await until(() => [...code.changes, ...code.othersChanges].some(c => c.path === 'src/app.js'));
+  await until(() => [...code.changes, ...code.unclearChanges, ...code.othersChanges].some(c => c.path === 'src/app.js'));
   openOutput('src/app.js', 'diff');
   await until(() => $('#diffHost').classList.contains('active') && diffEditor?.getModel()?.modified.getValue().includes('added'));
   const onLine = (editor, line, text) => {

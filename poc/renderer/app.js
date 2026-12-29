@@ -131,7 +131,7 @@ function showSession(info, restored) {
 
   const ses = {
     info, term, fit, pane,
-    changes: [], othersChanges: [], plans: [], comments: [], usage: new Map(), pullRequest: null, showOthers: false, openTabs: [], activeTab: null, status: restored?.status ?? 'idle',
+    changes: [], unclearChanges: [], othersChanges: [], plans: [], comments: [], usage: new Map(), pullRequest: null, showUnclear: true, showOthers: false, openTabs: [], activeTab: null, status: restored?.status ?? 'idle',
   };
   if (restored?.screen) {
     ses.isRestoring = true; // the screen only fits the size it was drawn for
@@ -282,6 +282,14 @@ function planRow(rel, selectedRel) {
     <span class="status plan">Plan</span></div>`;
 }
 
+// A part of the change list that is not known to be this session's.
+function changeGroup(command, isShown, label, title, changes, selectedRel) {
+  if (!changes.length) return '';
+  return `<div class="row others" data-act="${command}" title="${title}">
+    ${icon(isShown ? 'chevron-down' : 'chevron-right')}<span class="label muted">${label} (${changes.length})</span></div>`
+    + (isShown ? changes.map(c => changeRow(c, 'diff', selectedRel)).join('') : '');
+}
+
 function renderChanges() {
   const s = active();
   const changes = s ? s.changes : [];
@@ -290,12 +298,11 @@ function renderChanges() {
   const sel = s && s.activeTab;
   $('#changeList').innerHTML = !s
     ? `<div class="placeholder">Files an agent edits show up here.</div>`
-    : changes.length ? changes.map(c => changeRow(c, 'diff', sel)).join('')
+    : changes.length || s.unclearChanges.length ? changes.map(c => changeRow(c, 'diff', sel)).join('')
       : `<div class="placeholder">No changes yet. Edits the agent makes in<br><span class="muted">${esc(s.info.root)}</span><br>will appear here live.</div>`;
-  if (s && s.othersChanges.length) {
-    $('#changeList').innerHTML += `<div class="row others" data-act="others" title="Written while this session was quiet and another session was active">
-      ${icon(s.showOthers ? 'chevron-down' : 'chevron-right')}<span class="label muted">Likely from other sessions (${s.othersChanges.length})</span></div>`
-      + (s.showOthers ? s.othersChanges.map(c => changeRow(c, 'diff', sel)).join('') : '');
+  if (s) {
+    $('#changeList').innerHTML += changeGroup('unclear', s.showUnclear, 'Could be from another session', 'Written while this session and another were both active, or while the app was closed', s.unclearChanges, sel)
+      + changeGroup('others', s.showOthers, 'Likely from other sessions', 'Written while this session was quiet and another session was active, or reported by another session\'s agent', s.othersChanges, sel);
   }
   $('#artifactList').innerHTML = !s ? `<div class="placeholder">Plans, markdown, HTML and images the agent writes.</div>`
     : artifacts.length || plans.length ? plans.map(rel => planRow(rel, sel)).join('') + artifacts.map(c => changeRow(c, 'preview', sel)).join('')
@@ -344,7 +351,7 @@ function showMessage(iconName, big, small = '') {
   showView('outEmpty');
 }
 
-const changeFor = (s, rel) => [...s.changes, ...s.othersChanges].find(c => c.path === rel);
+const changeFor = (s, rel) => [...s.changes, ...s.unclearChanges, ...s.othersChanges].find(c => c.path === rel);
 const TAB_VIEW = { diff: '(diff)', preview: '(preview)', file: '(read-only)', edit: '(editing)' };
 
 function renderOutputTabs(s) {
@@ -627,8 +634,8 @@ api.on('session:changes', ({ id, branch, changes, touched }) => {
   const s = state.sessions.get(id);
   if (!s) return;
   s.info.branch = branch;
-  s.changes = changes.filter(c => !c.others);
-  s.othersChanges = changes.filter(c => c.others);
+  const ownedAs = owner => changes.filter(c => c.owner === owner);
+  Object.assign(s, { changes: ownedAs('own'), unclearChanges: ownedAs('unclear'), othersChanges: ownedAs('others') });
   renderSessionList();
   if (id !== state.activeId) return;
 
@@ -911,6 +918,7 @@ function wire() {
 
 function toggleFollow() { state.follow = !state.follow; store.set('follow', state.follow); renderOutputs(); }
 function toggleOutline() { state.outline = !state.outline; store.set('outline', state.outline); renderOutputs(); }
+function toggleUnclear() { const s = active(); s.showUnclear = !s.showUnclear; renderChanges(); }
 function toggleOthers() { const s = active(); s.showOthers = !s.showOthers; renderChanges(); }
 function switchView(view) { sessionTab(active()).view = view; diffShowing = null; renderOutputs(); }
 

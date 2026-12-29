@@ -2,7 +2,7 @@
 
 A terminal-first desktop workspace for running any CLI coding agent, with plans, specs, diffs and artifacts visible without leaving the app.
 
-> **Status: early build.** Eleven of the 12 M1 features and all of M2 are done, and M3 has begun. See [Current state](#current-state).
+> **Status: early build.** All of M1 and M2 is done, and M3 has begun. See [Current state](#current-state).
 
 ## Why
 
@@ -26,7 +26,7 @@ AgentTerm is built around three problems with running several coding agents at o
 | Auto-named sessions (A10) | Done | |
 | "Needs you" detection (A2) | Done | |
 | Agents' plan folders (B1) | Done | |
-| Per-session changes (C1) | Works in worktree, shared-folder and non-git modes | Telling apart two sessions that write to one shared folder at the same moment, unless the agent has hooks and wrote with its own edit tool |
+| Per-session changes (C1) | Done. In a shared folder, a file that two busy sessions could both have written is grouped apart | |
 | Hook setup (E2, M4) | Installs, removes and sets status and file ownership | Turn boundaries for C5 |
 | Windows shells (G1) | Done | |
 | Sessions that survive restarts (A5, M2) | Done, as a setting. By default agents end with the app | |

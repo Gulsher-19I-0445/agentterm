@@ -17,11 +17,20 @@ runPart(async () => {
   check('A1 click focuses the terminal', state.activeId === a.info.id && a.pane.contains(document.activeElement));
   check('C1 others are shown, not lost', $('#changeList').textContent.includes('Likely from other sessions (1)'), $('#changeList').textContent);
 
+  type(a, '1..40 | % { $_; Start-Sleep -Milliseconds 100 }');
+  type(b, '1..40 | % { $_; if ($_ -eq 20) { Set-Content src\\both.js "x" }; Start-Sleep -Milliseconds 100 }');
+  const isUnclear = s => s.unclearChanges.some(c => c.path === 'src/both.js') && !s.changes.some(c => c.path === 'src/both.js');
+  check('C1 a file written while both are busy is in neither\'s own list', await until(() => isUnclear(a) && isUnclear(b)), [a.changes, a.unclearChanges, b.changes, b.unclearChanges]);
+  const listed = () => $('#changeList').textContent;
+  check('C1 it is shown as unclear', /Could be from another session \(1\)\s*both\.js/.test(listed()), listed());
+  $('#changeList [data-act="unclear"]').click();
+  check('C1 the unclear files can be folded away', await until(() => /Could be from another session \(1\)/.test(listed()) && !listed().includes('both.js')), listed());
+
   const w = await open(true);
   await prompt(w);
   check('C1 worktree has its own branch', /^agent\/shell-/.test(w.info.branch), w.info);
   type(w, 'git checkout -q -b renamed; Set-Content only-here.txt x');
-  check('C1 worktree edit stays there', await until(() => w.changes.some(c => c.path === 'only-here.txt')) && ![...a.changes, ...a.othersChanges].some(c => c.path === 'only-here.txt'), [w.changes, a.changes]);
+  check('C1 worktree edit stays there', await until(() => w.changes.some(c => c.path === 'only-here.txt')) && ![...a.changes, ...a.unclearChanges, ...a.othersChanges].some(c => c.path === 'only-here.txt'), [w.changes, a.changes]);
   check('A1 branch follows a checkout', await until(() => /renamed/.test(row(w))), row(w));
 
   type(w, 'exit');
