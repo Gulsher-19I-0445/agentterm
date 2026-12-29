@@ -1,5 +1,5 @@
 // Writes what the real agents write (Claude Code 2.1.355; Copilot CLI as documented in its 0.0.400 source),
-// then stays running. Usage: node fake-agent.js claude|copilot|codex <conversation> [plan file, --resume or --exit]
+// then stays running. Usage: node fake-agent.js claude|copilot|codex <conversation> [plan file, --resume, or --exit to stop at the first key]
 
 const fs = require('fs');
 const path = require('path');
@@ -39,5 +39,5 @@ if (agent === 'claude') {
 }
 if (resumed) console.log(`resumed-${resumed}`);
 console.log(`agent-${process.pid}-ready`);
-if (extra === '--exit') setTimeout(() => process.exit(), 4000);
+if (extra === '--exit') process.stdin.once('data', () => process.exit());
 else setInterval(() => {}, 1000);

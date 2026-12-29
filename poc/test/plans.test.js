@@ -100,6 +100,7 @@ test.describe('plans', { concurrency: 4 }, () => {
     const [folder, app] = [tempDir(t), open(t)];
     const id = await app.start(folder, 'claude', 'claude brief --exit');
     await app.has(id, claudePlan('brief'));
+    app.sessions.get(id).write('\r');
     const running = () => fs.readdirSync(path.join(process.env.CLAUDE_CONFIG_DIR, 'sessions'))
       .some(name => fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, 'sessions', name), 'utf8').includes('"brief"'));
     await until(() => { try { return !running(); } catch { return false; } }, 'the agent to exit'); // a file may go mid-read
