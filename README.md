@@ -112,7 +112,7 @@ Listed in planned order:
 
 ### Parked until after launch
 
-Task progress from checklists (B8), mark files as reviewed (C4), fan out and compare agents (D5), CLI that agents can use (E3), start from an issue (F1), Kanban board (F2).
+Show subagents under their session (A13), task progress from checklists (B8), mark files as reviewed (C4), fan out and compare agents (D5), CLI that agents can use (E3), agents can spawn sessions (E5), start from an issue (F1), Kanban board (F2).
 
 ## Architecture
 

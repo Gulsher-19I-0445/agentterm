@@ -3,7 +3,7 @@
   "project": "AgentTerm",
   "description": "Terminal-first desktop workspace for running any CLI coding agent, with plans, specs, diffs and artifacts visible without leaving the app.",
   "version": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "source": "https://claude.ai/artifact/Gxv62qFfBUpxrThtdBbfja",
   "legend": {
     "priority": {
@@ -66,7 +66,7 @@
     {
       "id": "later",
       "name": "Parked",
-      "features": ["B8", "C4", "D5", "E3", "F1", "F2"]
+      "features": ["A13", "B8", "C4", "D5", "E3", "E5", "F1", "F2"]
     }
   ],
   "features": [
@@ -214,6 +214,19 @@
         "A session started in another session's worktree is listed under the original repo, so it can join the same group"
       ],
       "notes": "Groups are optional, and a second level inside a project, so a group cannot span projects. Every group action is also a palette command. A reviewer started with isolation gets a worktree from the last commit and does not see the implementer's changes, so it has to start in the implementer's worktree. It is listed under the original repo while some session of that worktree is open or under Previous. The owner changed the fourth criterion on 2026-12-28, because groups are only for managing running sessions. Not included: a live line of output per session (the owner's choice), sending a prompt to a group (A11), and handing work from one agent to another."
+    },
+    {
+      "id": "A13", "title": "Show subagents under their session", "group": "terminals", "pain_point": "P1",
+      "priority": "later", "effort": "M", "milestone": "later", "status": "todo", "passes": false,
+      "summary": "A read-only list of the subagents a session's agent has started.",
+      "depends_on": [],
+      "acceptance": [
+        "A Claude Code session lists its subagents with type, task, and whether each is running or finished",
+        "The list updates while the agent works, without hooks installed",
+        "Clicking a subagent opens its transcript, read-only",
+        "Agents whose subagents cannot be read show 'not available', never a guess"
+      ],
+      "notes": "Claude Code first. It writes a .meta.json and a transcript per subagent in the conversation's subagents folder (seen with 2.1.358). Codex and Copilot CLI need a check of what they record."
     },
     {
       "id": "B1", "title": "Watch agents' hidden plan folders", "group": "specs", "pain_point": "P2",
@@ -440,7 +453,7 @@
     {
       "id": "E3", "title": "CLI that agents can use", "group": "integration",
       "priority": "later", "effort": "M", "milestone": "later", "status": "todo", "passes": false,
-      "summary": "A command agents run to open files, notify or spawn sessions in the app.",
+      "summary": "A command agents run to open files or notify in the app.",
       "depends_on": [],
       "acceptance": ["'agentterm open <file>' opens the file in the calling session's Outputs panel"],
       "inspiration": ["cmux CLI", "Wave wsh"]
@@ -455,6 +468,21 @@
         "Each figure shows where it came from; agents without usage data show 'not available'"
       ],
       "notes": "Formats read from Claude Code 2.1.357 and Copilot CLI 1.0.129. Claude Code records no context limit, premium requests or cost, so those show as not available. Copilot's premium requests were only seen as 0, because the check used a scripted model."
+    },
+    {
+      "id": "E5", "title": "Agents can spawn sessions", "group": "integration", "pain_point": "P1",
+      "priority": "later", "effort": "L", "milestone": "later", "status": "todo", "passes": false,
+      "summary": "An agent starts another agent as a full session, with its own terminal, and reads its result.",
+      "depends_on": ["E3"],
+      "acceptance": [
+        "'agentterm spawn --agent <id> \"<prompt>\"' starts a session that appears at once under its parent, without taking focus",
+        "Spawning is off until the user allows it for that session, and the number of children is limited",
+        "The user can type in, stop and close a spawned session like any other",
+        "The parent can wait for a child to finish and read its result",
+        "Closing a parent never leaves a child running unseen",
+        "Works from PowerShell, pwsh and Git Bash. In WSL it works or says why not"
+      ],
+      "notes": "Planned: at most 3 children per session, and when a parent closes its children stay open and listed. Check first whether a nested 'claude' replaces the conversation its parent resumes (lib/plans.js). If it does, that is a bug to fix separately."
     },
     {
       "id": "F1", "title": "Start from an issue or ticket", "group": "workflow",
