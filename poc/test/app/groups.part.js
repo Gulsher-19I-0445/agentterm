@@ -45,6 +45,7 @@ runPart(async () => {
 
   await prompt(builder);
   await prompt(reviewer);
+  await sleep(3500); // a file written while the builder still counts as active is in neither one's list
   type(reviewer, '"x" > new.txt');
   const branch = builder.info.branch;
   check('A12 an expanded group shows status, branch and change count', await until(() => new RegExp(`builder Idle ${branch} · \\d change`).test(row(builder)) && row(reviewer).includes(`reviewer Idle ${branch} · 1 change`)), [row(builder), row(reviewer)]);

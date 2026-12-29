@@ -6,7 +6,7 @@ The Electron app. `../feature_map.json` lists what is done and what is missing.
 npm install
 npm start
 npm test            # git, shells, PTY host, status, links, plans
-npm run test:app    # drives the real app on a hidden desktop, for about 40 seconds
+npm run test:app    # drives the real app on a hidden desktop, for about a minute
 ```
 
 ## Layout

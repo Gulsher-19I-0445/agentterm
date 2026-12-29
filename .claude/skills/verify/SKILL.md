@@ -17,7 +17,7 @@ Pick a new run name for each task. The name keeps your instance and evidence apa
 
 ## Which check to use
 
-- `cd poc && npm test` and `npm run test:app` are the regression suites. Run them for every change. Neither opens a window on the user's screen. `test:app` takes about 40 seconds. Add `-- <folder>` to keep its screenshots, and a part's name after it to run only that part. `-- --show` puts its windows on the screen, for a user who wants to watch. Run the two suites one after the other: together they overload the computer and time out.
+- `cd poc && npm test` and `npm run test:app` are the regression suites. Run them for every change. Neither opens a window on the user's screen. `test:app` takes about a minute. Add `-- <folder>` to keep its screenshots, and a part's name after it to run only that part. `-- --show` puts its windows on the screen, for a user who wants to watch. Run the two suites one after the other: together they overload the computer and time out.
 - Use this skill for what they skip. `test:app` starts sessions and opens files by calling the page's own functions, so it never touches the New Agent Session dialog, sidebar buttons or shortcuts, and it can't be explored.
 
 ## Launch

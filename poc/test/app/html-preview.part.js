@@ -4,7 +4,7 @@ runPart(async () => {
   state.follow = false;
   let reports = [];
   window.addEventListener('message', e => reports.push(e.data));
-  const report = async page => { await until(() => reports.some(r => r.page === page)); const found = reports.find(r => r.page === page); reports = []; return found; };
+  const report = async page => { await until(() => reports.some(r => r.page === page), 25000); const found = reports.find(r => r.page === page); reports = []; return found; };
   const button = act => document.querySelector(`#outActions [data-act="${act}"]`);
 
   // Reaching the network from blocked.html fails the run: see run.js.

@@ -1,5 +1,5 @@
 // Drives the real app. Each *.part.js runs inside the window of its own copy of the app, on a throwaway
-// repo and profile, all at the same time. On Windows they are on a hidden desktop, unless you add --show.
+// repo and profile, a few at the same time. On Windows they are on a hidden desktop, unless you add --show.
 // Usage: npm run test:app [-- [--show] folder for screenshots [one part's name]]
 
 const { execFileSync, spawn } = require('child_process');
@@ -11,6 +11,7 @@ const path = require('path');
 const fakeGh = require('../fake-gh');
 const { rerunHidden } = require('./hidden');
 
+const AT_ONCE = 6; // with all of them at once, the checks time out on a slower computer
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 // The windows cover each other, and Chromium slows timers in covered windows.
 const UNTHROTTLED = ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
@@ -81,7 +82,10 @@ async function runPart(file, shots) {
   if (hiddenExit !== null) { process.exitCode = hiddenExit; return; }
   const [shots, part] = process.argv.slice(2).filter(arg => arg !== '--show');
   const parts = fs.readdirSync(__dirname).filter(f => f.endsWith('.part.js') && (!part || f === `${part}.part.js`));
-  const results = await Promise.all(parts.map(f => runPart(f, shots)));
+  const waiting = [...parts];
+  const results = [];
+  const runWaiting = async () => { while (waiting.length) results.push(await runPart(waiting.shift(), shots)); };
+  await Promise.all(Array.from({ length: AT_ONCE }, runWaiting));
   const ok = results.length > 0 && results.every(r => r.ok);
   console.log(`\nApp checks ${ok ? 'passed' : 'FAILED'}: ${results.reduce((n, r) => n + r.passed, 0)} passed in ${results.length} parts`);
   process.exitCode = ok ? 0 : 1;

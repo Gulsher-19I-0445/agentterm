@@ -10,7 +10,7 @@ const callHome = async () => {
   const call = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:UDP_PORT' }, { urls: 'turn:127.0.0.1:TCP_PORT?transport=tcp', username: 'u', credential: 'p' }] });
   call.createDataChannel('data');
   await call.setLocalDescription(await call.createOffer());
-  await new Promise(resolve => { call.onicegatheringstatechange = () => call.iceGatheringState === 'complete' && resolve(); setTimeout(resolve, 4000); });
+  await new Promise(resolve => { call.onicegatheringstatechange = () => call.iceGatheringState === 'complete' && resolve(); setTimeout(resolve, 2000); });
 };
 (async () => {
   navigator.sendBeacon(`${url}/beacon`, 'x');
