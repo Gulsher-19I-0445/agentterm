@@ -9,7 +9,7 @@
     "test:app": "node test/app/run.js"
   },
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "dependencies": {
     "@lydell/node-pty": "^1.2.0-beta.19",
