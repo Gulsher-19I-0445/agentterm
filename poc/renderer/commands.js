@@ -27,6 +27,7 @@ const COMMANDS = [
   { id: 'pullRequest', title: 'Create Pull Request…', when: () => active()?.info.mode === 'git' && !active().pullRequest, run: () => pullRequest.open() },
   { id: 'openPullRequest', title: 'Open Pull Request in Browser', when: () => Boolean(active()?.pullRequest), run: () => api.openExternal(active().pullRequest.url) },
   { id: 'refresh', title: 'Refresh Changes', when: hasSession, run: () => api.refresh(state.activeId) },
+  { id: 'unclear', title: 'Show or Hide Changes That Could Be from Another Session', when: () => active()?.unclearChanges.length > 0, run: () => toggleUnclear() },
   { id: 'others', title: 'Show or Hide Changes Likely from Other Sessions', when: () => active()?.othersChanges.length > 0, run: () => toggleOthers() },
   { id: 'usage', title: 'Show or Hide Usage', when: hasSession, run: () => usageMeter.toggle() },
   { id: 'follow', title: 'Toggle Follow Mode', when: hasSession, run: () => toggleFollow() },

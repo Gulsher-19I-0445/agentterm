@@ -21,7 +21,7 @@ function open(t, dir) {
   return {
     sessions, of, said,
     text: id => of('pty:data', id).map(e => e.data).join(''),
-    changes: id => of('session:changes', id).at(-1)?.changes.map(c => `${c.status} ${c.path}${c.others ? ' (others)' : ''}`),
+    changes: id => of('session:changes', id).at(-1)?.changes.map(c => `${c.status} ${c.path}${c.owner === 'own' ? '' : ` (${c.owner})`}`),
     restart: async () => { const next = open(t, dir); await next.sessions.reattach(); await next.sessions.showAll(); return next; },
   };
 }
@@ -58,6 +58,18 @@ test.describe('reattach', { concurrency: true }, () => {
       await until(() => next.text(id).includes('typed-7'), 'an answer to typing');
     });
   }
+
+  test('what changed in a shared folder while the app was closed could be any session\'s', async t => {
+    const dir = tempDir(t, 'data');
+    const [shared, alone] = [tempRepo(t), tempRepo(t)];
+    const app = open(t, dir);
+    const [{ id: one }, { id: two }, { id: single }] = [await start(app, shared), await start(app, shared), await start(app, alone)];
+    await app.sessions.detachAll();
+    for (const root of [shared, alone]) write(root, 'new.txt', 'x');
+    const next = await app.restart();
+    await until(() => [one, two, single].every(id => next.changes(id)?.length), 'the changes');
+    assert.deepEqual([one, two, single].map(next.changes), [['A new.txt (unclear)'], ['A new.txt (unclear)'], ['A new.txt']]);
+  });
 
   test('no output is lost or doubled around a restart', async t => {
     const dir = tempDir(t, 'data');

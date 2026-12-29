@@ -70,20 +70,21 @@ test('a write that an agent reports belongs to its session only', t => {
   const [mine, other] = [new Ownership(), new Ownership()];
   const both = { active: true, othersActive: true };
   for (const o of [mine, other]) o.written('f', both);
+  assert.deepEqual([mine.of('f'), other.of('f')], ['unclear', 'unclear']);
   mine.reported('f', true);
   other.reported('f', false);
   for (const o of [mine, other]) o.written('f', both); // the file system can repeat itself
-  assert.deepEqual([mine.isOthers('f'), other.isOthers('f')], [false, true]);
+  assert.deepEqual([mine.of('f'), other.of('f')], ['own', 'others']);
 
   other.written('f', { active: true, othersActive: false }); // now it can only have been this one
-  assert.equal(other.isOthers('f'), false);
+  assert.equal(other.of('f'), 'own');
   t.mock.timers.tick(5000);
   other.reported('f', false);
-  assert.equal(other.isOthers('f'), false);
+  assert.equal(other.of('f'), 'own');
 
   other.written('g', { active: true, othersActive: false }); // the writer had been quiet, so it did not seem active
   other.reported('g', false);
-  assert.equal(other.isOthers('g'), true);
+  assert.equal(other.of('g'), 'others');
 });
 
 test('events set the status of the session that sent them, and settle who wrote a shared file', async t => {
@@ -107,8 +108,8 @@ test('events set the status of the session that sent them, and settle who wrote 
   const run = text => sessions.create({ agentId: 'custom', command: text, folder, isolate: false, shell });
   const other = await run('for i in $(seq 100); do echo $i; sleep 0.2; done');
   const hooked = await run('bash agent.sh'); // second, so that its file is new to both
-  const owner = id => latest.get(id)?.find(c => c.path === 'made.txt')?.others;
-  await until(() => owner(hooked.id) === false && owner(other.id) === true, 'the file to belong to the session that reported it');
+  const owner = id => latest.get(id)?.find(c => c.path === 'made.txt')?.owner;
+  await until(() => owner(hooked.id) === 'own' && owner(other.id) === 'others', 'the file to belong to the session that reported it');
   await until(() => status.get(hooked.id) === 'needs-you', 'the permission event');
   assert.equal(status.get(other.id), 'working');
   sessions.get(hooked.id).write('y');

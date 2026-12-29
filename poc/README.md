@@ -6,7 +6,7 @@ The Electron app. `../feature_map.json` lists what is done and what is missing.
 npm install
 npm start
 npm test            # git, shells, PTY host, status, links, plans
-npm run test:app    # drives the real app; opens a window per part for about 25 seconds
+npm run test:app    # drives the real app on a hidden desktop, for about 40 seconds
 ```
 
 ## Layout
@@ -42,7 +42,9 @@ The choice is `keepAgentsRunning` in `settings.json`, in the app's data folder.
 
 ## Known limits
 - Worktrees are never cleaned up automatically. Remove them with `git worktree remove`. One made for a WSL session is locked, so run `git worktree unlock` first.
-- With agents kept running, files changed in a shared folder while the app is closed are listed for every session there, because nothing saw who was active.
+- In a shared folder, a file written while two sessions are busy is listed in both as `Could be from another session`, unless an agent's hook says who wrote it. Pull requests leave it out.
+- An agent without hooks that prints nothing for 3 seconds seems quiet. A file it writes then, in a shared folder where another session is busy, is listed as the other session's.
+- With agents kept running, files changed in a shared folder while the app is closed could be from any session there, because nothing saw who was active. A session that ended in that time is not counted.
 - Closing the window while an isolated session is still starting can leave its `agent/...` branch behind, usually with its worktree. No agent runs in it. Remove the branch with `git branch -D`, after its worktree if there is one.
 - If the PTY host takes more than 3 seconds to answer when the app starts, or its `pty-host.json` is locked, the window opens without the agents kept running, and says so. It lists them once the host answers. No session can start until then, or until you choose `End them`. That does not work while the file is locked.
 - A session started in another session's worktree is listed under the original repo only while some session of that worktree is open or listed under `Previous`.

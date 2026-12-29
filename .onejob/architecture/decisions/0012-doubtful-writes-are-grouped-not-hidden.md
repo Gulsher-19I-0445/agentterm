@@ -8,4 +8,4 @@ Source: specs/decisions.md, 2026-12-22: in a shared folder, a write made while o
 
 Rejected: hiding it. The file system does not say who wrote a file, and hiding a session's own change is worse than showing someone else's.
 
-Follows from it: when both sessions are active, both list the file. C1 stays open because of that.
+Added on 2026-12-29 (the owner's decision): when both sessions are active, or the app was closed, both list the file under "Could be from another session". Pull requests leave it out and say so.

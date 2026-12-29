@@ -29,11 +29,17 @@ const pullRequest = (() => {
     $('#prBase').value = draft.base;
     $('#prTitle').value = draft.title;
     $('#prBody').value = draft.body;
-    $('#prFiles').textContent = draft.files.length ? `Commits ${draft.files.length} file${draft.files.length === 1 ? '' : 's'} first: ${draft.files.map(f => f.path).join(', ')}` : 'Everything is committed already.';
+    $('#prFiles').textContent = filesText(draft);
     showError('');
     setBusy(false);
     $('#prBackdrop').hidden = false;
     $('#prTitle').select();
+  }
+
+  function filesText({ files, leftOut }) {
+    const list = paths => `${paths.length} file${paths.length === 1 ? '' : 's'}`;
+    const commits = files.length ? `Commits ${list(files)} first: ${files.map(f => f.path).join(', ')}.` : leftOut.length ? 'Commits no files.' : 'Everything is committed already.';
+    return leftOut.length ? `${commits}\nLeaves out ${list(leftOut)} that could be from another session: ${leftOut.join(', ')}.` : commits;
   }
 
   function showError(message) {

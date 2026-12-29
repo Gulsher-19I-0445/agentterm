@@ -47,7 +47,7 @@ async function readChecks(root, number) {
 
 class PullRequest {
   #info;
-  #changes; // () => the session's own changed paths
+  #changes; // () => what the session changed: [{ path, owner }]
   #remember;
   #publish;
   #timer = null;
@@ -62,15 +62,17 @@ class PullRequest {
     if (info.pullRequest) this.#check();
   }
 
-  // In a worktree everything is the session's. In a shared folder only its own changes are.
+  // The uncommitted files: { own, unclear }. In a worktree everything is the session's. In a shared folder
+  // only its own changes are, and the unclear ones are left out.
   async #files() {
     const files = await uncommitted(this.#info.root);
-    if (this.#info.worktree) return files;
-    const own = new Set(await this.#changes());
-    return files.filter(file => own.has(file.path));
+    if (this.#info.worktree) return { own: files, unclear: [] };
+    const owners = new Map((await this.#changes()).map(({ path, owner }) => [path, owner]));
+    const ownedAs = owner => files.filter(file => owners.get(file.path) === owner);
+    return { own: ownedAs('own'), unclear: ownedAs('unclear') };
   }
 
-  // What the user is shown before anything happens: { branch, base, title, body, files }.
+  // What the user is shown before anything happens: { branch, base, title, body, files, leftOut }.
   async draft() {
     const { root, name, named, baseBranch } = this.#info;
     const branch = await git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']).then(out => out.trim(), () => null);
@@ -78,17 +80,20 @@ class PullRequest {
     if (!await succeeds(root, ['remote', 'get-url', 'origin'])) throw new Error('This repo has no remote named "origin" to push to');
     const base = await defaultBase(root, baseBranch);
     if (branch === base) throw new Error(`This session works on ${base} itself. Start one with isolation on, or switch to another branch`);
-    const files = await this.#files();
+    const { own: files, unclear } = await this.#files();
+    const leftOut = unclear.map(file => file.path);
     const from = await succeeds(root, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${base}`]) ? `origin/${base}` : base;
     const log = await git(root, ['log', '--reverse', '--format=%s', `${from}..HEAD`]).catch(() => '');
     const commits = log.split('\n').filter(Boolean);
-    if (!files.length && !commits.length) throw new Error('There is nothing to put in a pull request yet');
+    if (!files.length && !commits.length) {
+      throw new Error(`There is nothing to put in a pull request yet${leftOut.length ? `. These files could be from another session, so commit the ones that belong in it first: ${leftOut.join(', ')}` : ''}`);
+    }
     const title = named ? name : commits[0] ?? `Update ${files.length === 1 ? files[0].path : `${files.length} files`}`;
     const body = [
       ...(commits.length ? ['## Commits', ...commits.map(subject => `- ${subject}`), ''] : []),
       ...(files.length ? ['## Files', ...files.map(file => `- \`${file.path}\` ${STATUS_WORD[file.status]}`), ''] : []),
     ].join('\n');
-    return { branch, base, title, body, files };
+    return { branch, base, title, body, files, leftOut };
   }
 
   // `files` are the paths the user saw. Can be called again after a failure: finished steps are not repeated.
@@ -96,7 +101,7 @@ class PullRequest {
     const { root } = this.#info;
     if (!title.trim()) throw new Error('Give the pull request a title');
     const seen = new Set(files);
-    const paths = (await this.#files()).map(file => file.path).filter(path => seen.has(path));
+    const paths = (await this.#files()).own.map(file => file.path).filter(path => seen.has(path));
     if (paths.length) {
       const options = { env: { ...NO_PROMPTS, GIT_LITERAL_PATHSPECS: '1' }, input: paths.join('\0') };
       const fromInput = ['--pathspec-from-file=-', '--pathspec-file-nul'];

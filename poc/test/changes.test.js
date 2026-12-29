@@ -133,9 +133,21 @@ test('ownership: credits the active session and never hides a possible own chang
   o.written('user', { active: false, othersActive: false });
   o.written('mine', { active: true, othersActive: false });
   o.written('mine', { active: false, othersActive: true });
-  assert.deepEqual(['theirs', 'both', 'user', 'mine'].map(f => o.isOthers(f)), [true, false, false, false]);
+  assert.deepEqual(['theirs', 'both', 'user', 'mine'].map(f => o.of(f)), ['others', 'unclear', 'own', 'own']);
   o.written('theirs', { active: true, othersActive: true });
-  assert.equal(o.isOthers('theirs'), false);
+  assert.equal(o.of('theirs'), 'unclear');
+  for (const file of ['theirs', 'both']) o.written(file, { active: true, othersActive: false });
+  assert.deepEqual(['theirs', 'both'].map(f => o.of(f)), ['own', 'own']);
+});
+
+test('ownership: a change nobody saw is unclear, unless it was settled before', () => {
+  const before = new Ownership();
+  before.written('mine', { active: true, othersActive: false });
+  before.written('theirs', { active: false, othersActive: true });
+  const o = new Ownership(JSON.parse(JSON.stringify(before)));
+  for (const file of ['mine', 'theirs', 'new']) o.unseen(file);
+  assert.deepEqual(['mine', 'theirs', 'new'].map(f => o.of(f)), ['own', 'others', 'unclear']);
+  assert.equal(new Ownership({ mine: ['x'], others: ['y'] }).of('y'), 'own'); // saved by an earlier version
 });
 
 const folderSize = dir => fs.readdirSync(dir, { recursive: true, withFileTypes: true })

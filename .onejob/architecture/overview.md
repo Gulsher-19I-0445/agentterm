@@ -62,7 +62,7 @@ Planned improvements are listed in `specs/improvements.md`.
 From `poc/README.md` and the session-lifetime skill:
 
 - If the host takes over 3 seconds to answer at startup, agents kept running stay unlisted until a session is started.
-- Two busy sessions in one shared folder both list a file, unless a hook says who wrote it. C1 is open because of this.
+- Two busy sessions in one shared folder both list a file as unclear, unless a hook says who wrote it.
 - Copilot CLI, Codex CLI and any agent inside WSL are matched by folder and time, which can be wrong.
 - Hooks do not work inside WSL.
 

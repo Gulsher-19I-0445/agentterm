@@ -325,7 +325,7 @@
     },
     {
       "id": "C1", "title": "Only this session's changes", "group": "focus", "pain_point": "P3",
-      "priority": "must", "effort": "S", "milestone": "M1", "status": "in_progress", "passes": false,
+      "priority": "must", "effort": "S", "milestone": "M1", "status": "done", "passes": true,
       "summary": "The change list shows only what this agent changed since its session started.",
       "depends_on": [],
       "acceptance": [
@@ -333,7 +333,7 @@
         "Other sessions' changes are excluded",
         "Works in worktree mode, shared-folder mode and non-git folders"
       ],
-      "notes": "Tested in worktree, shared-folder and non-git modes. With E2 hooks installed, a file an agent writes with its own edit tool belongs to its session only. Missing: when two sessions share a folder and both are active, a file written by a command, or by an agent without hooks, is listed for both, because the file system does not say who wrote it."
+      "notes": "Tested in worktree, shared-folder and non-git modes. With E2 hooks installed, a file an agent writes with its own edit tool belongs to its session only. When two sessions share a folder and both are active, any other file is grouped as \"Could be from another session\" in both, because the file system does not say who wrote it (the owner's decision, 2026-12-29). Known limit: a writer without hooks that has printed nothing for 3 seconds seems quiet, so its file can be listed as a busy session's own."
     },
     {
       "id": "C2", "title": "Focus mode", "group": "focus", "pain_point": "P3",

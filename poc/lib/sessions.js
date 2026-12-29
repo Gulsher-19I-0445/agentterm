@@ -67,6 +67,7 @@ class Session {
   #trackerDir;
   #ownership;
   #ownershipSaved = '';
+  #unseenRoots = []; // roots of sessions that also ran while the app was closed, until the changes from then are found
   #pullRequest;
   #isRunning = true;
   #isStopped = false; // the app has let go of this session
@@ -96,7 +97,7 @@ class Session {
     this.#peers = peers;
     this.#pullRequest = new PullRequest({
       info,
-      changes: async () => (await tracker.changes()).map(c => c.path).filter(rel => !this.#ownership.isOthers(rel)),
+      changes: () => this.#changes(),
       remember: () => remember(info),
       publish: pullRequest => send('session:pullRequest', { id: info.id, pullRequest }),
     });
@@ -119,9 +120,10 @@ class Session {
     await this.#host.spawn({ id, info: this.info, ...SIZE, file: spec.file, args: spec.args, cwd: spec.cwd, env: { ...env, ...spec.env } });
   }
 
-  // Goes on with a session whose program kept running while the app was closed.
-  continue(pid) {
+  // Goes on with a session whose program kept running while the app was closed, as did those in `otherRoots`.
+  continue(pid, otherRoots) {
     this.#pid = pid;
+    this.#unseenRoots = otherRoots;
     this.#watch(this.info.root);
   }
 
@@ -182,8 +184,9 @@ class Session {
   // Some session's agent reported writing this file.
   reported(abs, mine) {
     if (!isInside(this.info.root, abs)) return;
-    this.#ownership.reported(toPosix(path.relative(this.info.root, abs)), mine);
-    this.scheduleRefresh();
+    const rel = toPosix(path.relative(this.info.root, abs));
+    this.#ownership.reported(rel, mine);
+    this.scheduleRefresh(mine ? rel : undefined);
   }
 
   output(data) {
@@ -268,6 +271,16 @@ class Session {
     this.#refreshTimer = setTimeout(() => this.refresh(), REFRESH_DELAY_MS);
   }
 
+  // What changed since the session started: [{ path, status, owner }].
+  async #changes() {
+    const changes = await this.#tracker.changes();
+    for (const { path: rel } of changes) {
+      if (this.#unseenRoots.some(root => isInside(root, path.join(this.info.root, rel)))) this.#ownership.unseen(rel);
+    }
+    this.#unseenRoots = [];
+    return changes.map(change => ({ ...change, owner: this.#ownership.of(change.path) }));
+  }
+
   async refresh() {
     if (this.#refreshing) { this.#refreshAgain = true; return; }
     this.#refreshing = true;
@@ -275,7 +288,7 @@ class Session {
       const touched = [...this.#touched];
       this.#touched.clear();
       this.#saveOwnership();
-      const changes = (await this.#tracker.changes()).map(c => ({ ...c, others: this.#ownership.isOthers(c.path) }));
+      const changes = await this.#changes();
       if (this.info.mode === 'git') this.info.branch = await currentBranch(this.info.root);
       const update = { id: this.info.id, branch: this.info.branch, changes };
       const key = JSON.stringify(update);
@@ -395,7 +408,7 @@ class Sessions {
       info.trackedFromRestart = !tracker.isContinued;
       try { this.#store.save(info); } catch (err) { console.error('the list of sessions was not saved:', err.message); } // the next save has it
       const session = this.#add(info, tracker, host);
-      session.continue(pid);
+      session.continue(pid, host.running.filter(other => other.id !== id && other.info).map(other => other.info.root));
       if (this.#isShown) await this.#show(session);
     }
     return host;
