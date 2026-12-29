@@ -1,6 +1,6 @@
 // AgentTerm main process: the window and its IPC. Sessions live in lib/, PTYs in the host/ process.
 
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { AGENTS } = require('./lib/agents');
@@ -50,6 +50,17 @@ async function attempt(action) {
 
 function openExternal(url) {
   if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+}
+
+const NOWHERE = '127.0.0.1:9'; // nothing answers there
+
+// HTML that agents write runs its scripts in the preview. Only that page uses the app's network, so it is turned off
+// for all of the app. Cancelling the page's requests would leave out calls (WebRTC) and DNS lookups.
+async function setNetwork(isOn) {
+  app.configureHostResolver(isOn ? { secureDnsMode: 'automatic', secureDnsServers: [] } : { secureDnsMode: 'secure', secureDnsServers: [`https://${NOWHERE}/`] });
+  win.webContents.setWebRTCIPHandlingPolicy(isOn ? 'default' : 'disable_non_proxied_udp');
+  await session.defaultSession.setProxy(isOn ? { mode: 'system' } : { mode: 'fixed_servers', proxyRules: NOWHERE, proxyBypassRules: '<-loopback>' });
+  if (!isOn) await session.defaultSession.closeAllConnections();
 }
 
 // ---------- IPC ----------
@@ -106,6 +117,7 @@ ipcMain.handle('pullRequest:draft', (_e, id) => attempt(async () => ({ draft: aw
 ipcMain.handle('pullRequest:create', (_e, { id, form }) => attempt(() => sessions.get(id).pullRequest.create(form)));
 ipcMain.handle('session:links', (_e, { id, text }) => sessions.get(id)?.links(text) ?? []);
 ipcMain.handle('session:linkedFile', (_e, { id, fromUrl, href }) => sessions.get(id)?.linkedFile(fromUrl, href) ?? null);
+ipcMain.handle('preview:network', (_e, isOn) => setNetwork(isOn));
 ipcMain.handle('shell:reveal', (_e, p) => shell.showItemInFolder(p));
 ipcMain.on('shell:openExternal', (_e, url) => openExternal(url));
 ipcMain.on('pty:write', (_e, { id, data }) => sessions.get(id)?.write(data));

@@ -55,7 +55,8 @@ The choice is `keepAgentsRunning` in `settings.json`, in the app's data folder.
 - UTF-16 text files show as "Binary file changed" instead of a diff. Windows PowerShell 5.1 writes UTF-16 when output is redirected with `>`.
 - Outside git, only the first 5000 files are tracked.
 - Copilot CLI, and any agent inside WSL, is not matched by process id yet. Its plans go to the session in the same folder that started before it. An agent run in another terminal in that folder can be mistaken for ours.
-- HTML previews run the page's scripts in a sandboxed frame, which can still reach the network.
+- HTML previews run the page's scripts in a sandboxed frame without network access. `Allow Network` turns it on for one page until its tab is closed, also when the agent changes the page.
+- An HTML preview does not load other local files, such as a stylesheet or image next to the page.
 - A folder inside WSL opens only with isolation off. Its changes are checked every 3 seconds, and follow mode does not open them.
 
 ## Debug harness

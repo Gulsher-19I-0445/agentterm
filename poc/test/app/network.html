@@ -1,0 +1,22 @@
+<h1>Tries every way out</h1>
+<link rel="preconnect" href="http://127.0.0.1:TCP_PORT/">
+<img src="http://127.0.0.1:TCP_PORT/image">
+<script src="http://127.0.0.1:TCP_PORT/script"></script>
+<iframe src="http://127.0.0.1:TCP_PORT/frame"></iframe>
+<iframe srcdoc="<img src='http://127.0.0.1:TCP_PORT/image-in-frame'>"></iframe>
+<script>
+const url = 'http://127.0.0.1:TCP_PORT';
+const callHome = async () => {
+  const call = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:UDP_PORT' }, { urls: 'turn:127.0.0.1:TCP_PORT?transport=tcp', username: 'u', credential: 'p' }] });
+  call.createDataChannel('data');
+  await call.setLocalDescription(await call.createOffer());
+  await new Promise(resolve => { call.onicegatheringstatechange = () => call.iceGatheringState === 'complete' && resolve(); setTimeout(resolve, 4000); });
+};
+(async () => {
+  navigator.sendBeacon(`${url}/beacon`, 'x');
+  new WebSocket(`${url.replace('http', 'ws')}/socket`);
+  new Worker(URL.createObjectURL(new Blob([`fetch('${url}/worker', { mode: 'no-cors' })`])));
+  const [fetched, called] = await Promise.allSettled([fetch(`${url}/fetch`, { mode: 'no-cors' }), callHome()]);
+  parent.postMessage({ page: location.pathname.split('/').pop(), fetched: fetched.status, called: called.reason?.message ?? 'yes' }, '*');
+})();
+</script>

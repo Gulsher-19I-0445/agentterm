@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('api', {
   findLinks: (id, text) => ipcRenderer.invoke('session:links', { id, text }),
   linkedFile: (id, fromUrl, href) => ipcRenderer.invoke('session:linkedFile', { id, fromUrl, href }),
   refresh: id => ipcRenderer.invoke('session:refresh', id),
+  setNetwork: isOn => ipcRenderer.invoke('preview:network', isOn),
   reveal: p => ipcRenderer.invoke('shell:reveal', p),
   openExternal: url => ipcRenderer.send('shell:openExternal', url),
   write: (id, data) => ipcRenderer.send('pty:write', { id, data }),
