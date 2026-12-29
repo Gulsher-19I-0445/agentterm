@@ -35,7 +35,7 @@ A session still starting when the window closed could start its agent after `clo
 
 ## What is covered
 
-Sync commit: `78f2c4f`
+Sync commit: `e3115a0`
 
 The model was last compared with the code at that commit.
 
@@ -67,7 +67,7 @@ One action is one run of JavaScript between two `await`s or events. Constants sa
 
 ## When covered code changes
 
-1. Read `git diff 78f2c4f -- app/main.js app/lib/sessions.js app/host` (use the current sync commit), including uncommitted changes.
+1. Read `git diff e3115a0 -- app/main.js app/lib/sessions.js app/host` (use the current sync commit), including uncommitted changes.
 2. For each changed function in the table, check that its action still does the same things in the same uninterrupted step. A new `await` splits a step in two. A removed one joins two.
 3. If a protection was added or removed, change its constant in `SessionLifetime.cfg`. If the steps changed, change the action in `SessionLifetime.tla`. If you add a protection, add a constant for it and a line in `VARIANTS` in `check.js` that shows the rules break without it.
 4. If the change affects an order that `replay.js` runs, or adds one that matters, update its scenarios too.
