@@ -8,9 +8,9 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const POC = path.resolve(__dirname, '..', '..', '..', 'poc');
-const { PtyHost } = require(path.join(POC, 'host', 'client'));
-const { rerunHidden } = require(path.join(POC, 'test', 'app', 'hidden'));
+const APP = path.resolve(__dirname, '..', '..', '..', 'app');
+const { PtyHost } = require(path.join(APP, 'host', 'client'));
+const { rerunHidden } = require(path.join(APP, 'test', 'app', 'hidden'));
 
 const USAGE = `node drive.js <command> [--run NAME]        NAME defaults to "default"
   launch [--show]                          start the app on a new demo repo; prints its paths. On Windows it is
@@ -53,7 +53,7 @@ function makeRepo(repo) {
   const write = (rel, text) => { const file = path.join(repo, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, stdio: 'ignore' });
   write('src/app.js', 'const one = 1;\nconst two = 2;\nconst three = 3;\n');
-  write('docs/plan.md', fs.readFileSync(path.join(POC, 'test', 'app', 'plan.md')));
+  write('docs/plan.md', fs.readFileSync(path.join(APP, 'test', 'app', 'plan.md')));
   write('docs/logo.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   write('page.html', '<h1>Page</h1>');
   git('init', '-q', '-b', 'main');
@@ -66,7 +66,7 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
-function newestSource(dir = POC) {
+function newestSource(dir = APP) {
   return Math.max(...fs.readdirSync(dir, { withFileTypes: true }).filter(e => !['node_modules', 'test'].includes(e.name))
     .map(e => (e.isDirectory() ? newestSource(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).mtimeMs)));
 }
@@ -76,7 +76,7 @@ function newestSource(dir = POC) {
 async function connect(paths) {
   const [port] = fs.readFileSync(path.join(paths.profile, 'DevToolsActivePort'), 'utf8').split('\n');
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const appUrl = pathToFileURL(path.join(POC, 'renderer', 'index.html')).href.toLowerCase();
+  const appUrl = pathToFileURL(path.join(APP, 'renderer', 'index.html')).href.toLowerCase();
   const target = targets.find(t => t.type === 'page' && t.url.toLowerCase() === appUrl);
   if (!target) throw new Error(`Port ${port} does not show ${appUrl}`);
   const socket = new WebSocket(target.webSocketDebuggerUrl);
@@ -234,11 +234,11 @@ async function launch(paths, { show = false }) {
 
 async function openApp(paths, show, isReady) {
   fs.rmSync(path.join(paths.profile, 'DevToolsActivePort'), { force: true }); // names the port of the last run
-  const env = { ...process.env, POC_DEBUG: '1', CLAUDE_CONFIG_DIR: paths.claude, COPILOT_HOME: paths.copilot, CODEX_HOME: paths.codex }; // not the user's own agents
-  for (const name of ['ELECTRON_RUN_AS_NODE', 'POC_SCRIPT', 'POC_SCREENSHOT']) delete env[name];
+  const env = { ...process.env, AGENTTERM_DEBUG: '1', CLAUDE_CONFIG_DIR: paths.claude, COPILOT_HOME: paths.copilot, CODEX_HOME: paths.codex }; // not the user's own agents
+  for (const name of ['ELECTRON_RUN_AS_NODE', 'AGENTTERM_SCRIPT', 'AGENTTERM_SCREENSHOT']) delete env[name];
   const log = fs.openSync(path.join(paths.evidence, 'app.log'), 'a');
-  const child = spawn(require(path.join(POC, 'node_modules', 'electron')), [
-    '-r', path.join(POC, 'test', 'app', 'no-browser.js'), POC, `--user-data-dir=${paths.profile}`, '--remote-debugging-port=0',
+  const child = spawn(require(path.join(APP, 'node_modules', 'electron')), [
+    '-r', path.join(APP, 'test', 'app', 'no-browser.js'), APP, `--user-data-dir=${paths.profile}`, '--remote-debugging-port=0',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
   ], { env, cwd: paths.repo, detached: true, stdio: ['ignore', log, log] });
   await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });

@@ -1,7 +1,7 @@
 # The PTY host sends a parsed screen, not the raw output
 status: accepted
 basis: stated
-governs: poc/host/**, poc/lib/status.js, poc/lib/sessions.js
+governs: app/host/**, app/lib/status.js, app/lib/sessions.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "The PTY host keeps a parsed copy of each terminal and sends its screen, not the raw output".

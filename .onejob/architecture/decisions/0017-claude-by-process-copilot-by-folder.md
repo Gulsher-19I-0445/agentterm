@@ -1,7 +1,7 @@
 # Claude Code is linked by process, Copilot CLI by folder and time
 status: accepted
 basis: stated
-governs: poc/lib/plans.js, poc/lib/processes.js, poc/lib/agents/**
+governs: app/lib/plans.js, app/lib/processes.js, app/lib/agents/**
 date: 2026-12-22
 
 Source: specs/decisions.md, 2026-12-22, "A Claude Code plan is linked to a session by tracing its process to our terminal. Copilot CLI is linked by folder and launch time".

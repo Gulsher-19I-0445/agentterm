@@ -1,7 +1,7 @@
 # The markdown editor saves only when asked, and only UTF-8
 status: accepted
 basis: stated
-governs: poc/renderer/markdown-editor.js, poc/renderer/app.js, poc/lib/sessions.js
+governs: app/renderer/markdown-editor.js, app/renderer/app.js, app/lib/sessions.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "The markdown editor saves only when the user asks, and only UTF-8 files".

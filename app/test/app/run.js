@@ -54,7 +54,7 @@ async function runPart(file, shots) {
   makeRepo(repo, { 'blocked.html': blocked.page, 'allowed.html': allowed.page });
   const script = path.join(base, 'script.js');
   fs.writeFileSync(script, `(async () => {\nconst REPO = ${JSON.stringify(repo)};\nconst FAKE_AGENT = ${JSON.stringify(path.join(__dirname, '..', 'fake-agent.js'))};\n${read('helpers.js')}\nawait ${read(file)}\n})()`);
-  const env = { ...process.env, POC_DEBUG: '1', POC_SCRIPT: script, POC_SCREENSHOT: path.join(shots || base, `${name}.png`),
+  const env = { ...process.env, AGENTTERM_DEBUG: '1', AGENTTERM_SCRIPT: script, AGENTTERM_SCREENSHOT: path.join(shots || base, `${name}.png`),
     CLAUDE_CONFIG_DIR: path.join(base, 'claude'), COPILOT_HOME: path.join(base, 'copilot'), CODEX_HOME: path.join(base, 'codex') }; // not the user's own agents
   const gh = path.join(base, 'gh');
   fs.mkdirSync(gh);

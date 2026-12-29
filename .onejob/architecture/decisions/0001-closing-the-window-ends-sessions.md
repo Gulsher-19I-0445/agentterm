@@ -1,7 +1,7 @@
 # Closing the window ends its sessions
 status: superseded by 0003
 basis: stated
-governs: poc/main.js, poc/lib/sessions.js, poc/host/**
+governs: app/main.js, app/lib/sessions.js, app/host/**
 date: 2026-12-22
 
 Source: specs/decisions.md, 2026-12-22, "Closing the window ends its sessions, and sessions left by a crashed UI are ended at the next start". The row is still in the table without a note that later rows overtook it.

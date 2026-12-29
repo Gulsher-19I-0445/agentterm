@@ -1,7 +1,7 @@
 # Documents and diffs share one comment model and one send path
 status: accepted
 basis: stated
-governs: poc/renderer/comments.js, poc/renderer/app.js, poc/renderer/commands.js
+governs: app/renderer/comments.js, app/renderer/app.js, app/renderer/commands.js
 date: 2026-12-22
 
 Source: CLAUDE.md, Architecture rules ("Don't build a second one"), and feature_map.json `architecture_notes` (B5, D4).

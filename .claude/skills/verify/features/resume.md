@@ -18,7 +18,7 @@ A user closes a session, or the whole app, and later continues the same conversa
 
 Preconditions: baseline.
 
-- **Start a fake Claude Code.** `drive session claude --command 'node "<checkout>/poc/test/fake-agent.js" claude talk'`, then `drive wait '#artifactList' 'talk.md'`.
+- **Start a fake Claude Code.** `drive session claude --command 'node "<checkout>/app/test/fake-agent.js" claude talk'`, then `drive wait '#artifactList' 'talk.md'`.
 - **Close it.** `drive click '#sessionList .selected [data-close]'`, then `drive wait '#sessionList' 'Previous \(1\)'`.
 - **Resume it.** `drive click '#sessionList [data-act^="resume:"]'`, then `drive wait term 'resumed-talk'`.
 - **Check the record.** `cat "$RUN/scratch/profile/sessions.json"` names the conversation.

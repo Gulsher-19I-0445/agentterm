@@ -1,7 +1,7 @@
 # Agents end with the app unless the user keeps them running
 status: accepted
 basis: stated
-governs: poc/main.js, poc/lib/sessions.js, poc/lib/settings.js, poc/host/**
+governs: app/main.js, app/lib/sessions.js, app/lib/settings.js, app/host/**
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "Agents end when the app closes or crashes. Keeping them running (A5) is a setting, off by default".

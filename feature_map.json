@@ -18,7 +18,7 @@
     },
     "status": {
       "todo": "Not started",
-      "partial": "Some of it exists in the POC",
+      "partial": "Some of it exists in the app",
       "in_progress": "Being built",
       "done": "All acceptance criteria pass"
     },

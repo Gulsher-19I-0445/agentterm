@@ -1,6 +1,6 @@
 ---
 name: session-lifetime
-description: Check that no agent keeps running where the user cannot see or stop it, in every order that starting, closing, crashing and reconnecting can happen. Use when changing poc/lib/sessions.js, poc/host/, or startup and quit in poc/main.js, and when building G2.
+description: Check that no agent keeps running where the user cannot see or stop it, in every order that starting, closing, crashing and reconnecting can happen. Use when changing app/lib/sessions.js, app/host/, or startup and quit in app/main.js, and when building G2.
 ---
 
 # Session lifetime
@@ -19,7 +19,7 @@ From the repository root, in about 10 seconds:
 node .claude/skills/session-lifetime/check.js
 ```
 
-It needs `npm install` in `poc/`, Git, and Java 11 or later (from `JAVA_HOME` or `PATH`). The first run downloads TLC 1.7.4, checks its checksum and keeps it in `~/.cache/agentterm-tla`. It opens no window and uses only temporary folders.
+It needs `npm install` in `app/`, Git, and Java 11 or later (from `JAVA_HOME` or `PATH`). The first run downloads TLC 1.7.4, checks its checksum and keeps it in `~/.cache/agentterm-tla`. It opens no window and uses only temporary folders.
 
 | Exit code | Meaning | Do this |
 |---|---|---|
@@ -31,7 +31,7 @@ It needs `npm install` in `poc/`, Git, and Java 11 or later (from `JAVA_HOME` or
 
 ## Fixed finding
 
-A session still starting when the window closed could start its agent after `closeAll()` had closed every session, and the agent ran on after the app quit. Found and fixed on 2026-12-23: `closeAll()`, and since A5 also `detachAll()`, sets `#closing`, and `create()` throws if it is set. There must be no `await` between that test and `host.spawn`. The regression test is in `poc/test/sessions.test.js`.
+A session still starting when the window closed could start its agent after `closeAll()` had closed every session, and the agent ran on after the app quit. Found and fixed on 2026-12-23: `closeAll()`, and since A5 also `detachAll()`, sets `#closing`, and `create()` throws if it is set. There must be no `await` between that test and `host.spawn`. The regression test is in `app/test/sessions.test.js`.
 
 ## What is covered
 
@@ -41,13 +41,13 @@ The model was last compared with the code at that commit.
 
 | Code | In the model |
 |---|---|
-| `poc/main.js` `app.whenReady`, `window-all-closed` | `StartApp`, `CloseWindow`, `QuitApp`, `ChangeSetting`; constant `ReattachesFirst` |
-| `poc/lib/sessions.js` `Sessions.reattach`, `#continue`, `endUnanswered`, `#use`, `#host` | `Reattach`, `HostAnswers`, `EndUnanswered`, `HostOpens`, `HostFailsToOpen`, `HostLost`; constant `ListsRunning` |
-| `poc/lib/sessions.js` `Sessions.create`, `Session.start` | `StartSession`, `AskForHost`, `SpawnSession`; constant `RefusesWhenClosing` |
-| `poc/lib/sessions.js` `Sessions.close`, `closeAll`, `detachAll`, `#stop`, `keepRunning`, `Session.dispose`, `detach` | `CloseSession`, `LeaveSessions`; constants `KillsOnClose`, `ClosesEach` |
-| `poc/host/client.js` `PtyHost.find`, `open`, `end`, `spawn`, `kill`, `close` | `Reattach`, `HostAnswers`, `EndUnanswered`, `HostOpens`, and the messages in `pipe`; constant `WaitsForHost` |
-| `poc/host/host.js` `handlers`, `exitWhenUnused`, `proc.onExit` | `HostHandlesMessage`, `HostEndsAbandoned`, `HostExitsUnused`, `ProgramExits`; constant `EndsAbandoned` |
-| `poc/host/protocol.js` | Messages arrive whole and in order |
+| `app/main.js` `app.whenReady`, `window-all-closed` | `StartApp`, `CloseWindow`, `QuitApp`, `ChangeSetting`; constant `ReattachesFirst` |
+| `app/lib/sessions.js` `Sessions.reattach`, `#continue`, `endUnanswered`, `#use`, `#host` | `Reattach`, `HostAnswers`, `EndUnanswered`, `HostOpens`, `HostFailsToOpen`, `HostLost`; constant `ListsRunning` |
+| `app/lib/sessions.js` `Sessions.create`, `Session.start` | `StartSession`, `AskForHost`, `SpawnSession`; constant `RefusesWhenClosing` |
+| `app/lib/sessions.js` `Sessions.close`, `closeAll`, `detachAll`, `#stop`, `keepRunning`, `Session.dispose`, `detach` | `CloseSession`, `LeaveSessions`; constants `KillsOnClose`, `ClosesEach` |
+| `app/host/client.js` `PtyHost.find`, `open`, `end`, `spawn`, `kill`, `close` | `Reattach`, `HostAnswers`, `EndUnanswered`, `HostOpens`, and the messages in `pipe`; constant `WaitsForHost` |
+| `app/host/host.js` `handlers`, `exitWhenUnused`, `proc.onExit` | `HostHandlesMessage`, `HostEndsAbandoned`, `HostExitsUnused`, `ProgramExits`; constant `EndsAbandoned` |
+| `app/host/protocol.js` | Messages arrive whole and in order |
 
 One action is one run of JavaScript between two `await`s or events. Constants say which protections the code has. Their values in `SessionLifetime.cfg` describe the code as it is.
 
@@ -58,7 +58,7 @@ One action is one run of JavaScript between two `await`s or events. Constants sa
 1. The host handles everything a dead UI sent before it answers a new UI's `hello`. The old data is already in its pipe when the new connection is made.
 2. When `find()` says there is no host, there is none. It says so only if there is no address file, or nothing listens at its address. A host that is slow, or whose address file is locked, is waited for. Until 2026-12-28 it was taken for gone, and its agents could be lost for good.
 3. Once `closeAll()` or `detachAll()` returns, `app.quit()` ends the process before another `create()` can connect and spawn.
-4. `kill` ends the PTY, and a PTY ends with its host process. node-pty misses a program that is being started at that moment, so `poc/host/leftovers.js` ends what is left about a second later. `poc/test/leftovers.test.js` covers it. If the host process itself is ended within that second, what was left runs on.
+4. `kill` ends the PTY, and a PTY ends with its host process. node-pty misses a program that is being started at that moment, so `app/host/leftovers.js` ends what is left about a second later. `app/test/leftovers.test.js` covers it. If the host process itself is ended within that second, what was left runs on.
 5. Every tracker takes time to dispose, as git trackers do.
 6. Only one UI runs at a time (`app.requestSingleInstanceLock`).
 7. The host handles a `keepRunning` message before it sees the socket that sent it close. A change of the setting and the host's knowledge of it are therefore one step. A host that does not answer learns of a change only when it does. If the app crashes before that, its agents run on until the next start lists them.
@@ -67,7 +67,7 @@ One action is one run of JavaScript between two `await`s or events. Constants sa
 
 ## When covered code changes
 
-1. Read `git diff 78f2c4f -- poc/main.js poc/lib/sessions.js poc/host` (use the current sync commit), including uncommitted changes.
+1. Read `git diff 78f2c4f -- app/main.js app/lib/sessions.js app/host` (use the current sync commit), including uncommitted changes.
 2. For each changed function in the table, check that its action still does the same things in the same uninterrupted step. A new `await` splits a step in two. A removed one joins two.
 3. If a protection was added or removed, change its constant in `SessionLifetime.cfg`. If the steps changed, change the action in `SessionLifetime.tla`. If you add a protection, add a constant for it and a line in `VARIANTS` in `check.js` that shows the rules break without it.
 4. If the change affects an order that `replay.js` runs, or adds one that matters, update its scenarios too.

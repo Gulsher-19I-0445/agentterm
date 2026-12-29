@@ -9,7 +9,7 @@ const { checkModel } = require('./model');
 const { replay } = require('./replay');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
-const COVERED = ['poc/main.js', 'poc/lib/sessions.js', 'poc/host/client.js', 'poc/host/host.js', 'poc/host/protocol.js'];
+const COVERED = ['app/main.js', 'app/lib/sessions.js', 'app/host/client.js', 'app/host/host.js', 'app/host/protocol.js'];
 const ENDS = 'EndingEndsEveryAgent';
 const WITH_APP = 'AgentsEndWithTheApp';
 const STARTS = 'ClosedWindowStartsNothing';

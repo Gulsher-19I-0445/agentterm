@@ -1,7 +1,7 @@
 # Plain terminal mode always works by itself
 status: accepted
 basis: stated
-governs: poc/lib/**, poc/host/**
+governs: app/lib/**, app/host/**
 date: 2026-12-22
 
 Source: CLAUDE.md, Architecture rules, and feature_map.json `architecture_notes`: PTY mode is the default and the fallback. ACP (E1) and hooks (E2) only add precision.

@@ -58,14 +58,14 @@ You need Windows, [Git](https://git-scm.com), [Node.js](https://nodejs.org) 22.1
 
 ```
 git clone https://github.com/Gulsher-19I-0445/agentterm.git
-cd agentterm/poc
+cd agentterm/app
 npm install
 npm start
 ```
 
 The first start downloads Electron, so it takes longer than the next ones.
 
-Press `Ctrl+Shift+N` to start a session and `Ctrl+Shift+P` to see every command. The [app's README](poc/README.md) lists the other shortcuts and the settings.
+Press `Ctrl+Shift+N` to start a session and `Ctrl+Shift+P` to see every command. The [app's README](app/README.md) lists the other shortcuts and the settings.
 
 To create pull requests, install the [GitHub CLI](https://cli.github.com) and run `gh auth login`.
 
@@ -77,7 +77,7 @@ To create pull requests, install the [GitHub CLI](https://cli.github.com) and ru
 - An HTML file that an agent writes runs its scripts in a sandboxed preview, without network access. **Allow Network** in the output toolbar turns access on for that page. The preview does not load other local files, such as a stylesheet next to the page.
 - Usage figures and plans are read from the agents' own files. An agent update can change those formats. Usage then shows "not available", and plans may stop appearing.
 
-The [app's README](poc/README.md#known-limits) has the full list.
+The [app's README](app/README.md#known-limits) has the full list.
 
 ## Roadmap
 

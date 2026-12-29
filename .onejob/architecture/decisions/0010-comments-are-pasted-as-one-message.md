@@ -1,7 +1,7 @@
 # Comments are pasted as one message
 status: accepted
 basis: stated
-governs: poc/renderer/comments.js
+governs: app/renderer/comments.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "Comments are pasted into the terminal with bracketed paste, and joined into one line when the program has none".

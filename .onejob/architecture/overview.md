@@ -1,6 +1,6 @@
 # AgentTerm
 
-A Windows-first Electron app that runs CLI coding agents in real terminals and shows their plans, documents and diffs beside them. Proof of concept. Scope and status are in `feature_map.json`.
+A Windows-first Electron app that runs CLI coding agents in real terminals and shows their plans, documents and diffs beside them. Early preview. Scope and status are in `feature_map.json`.
 
 This record explains structure. Decisions are made in `specs/decisions.md`, which stays the source. The files in `decisions/` point to the ones a change could break.
 
@@ -8,9 +8,9 @@ This record explains structure. Decisions are made in `specs/decisions.md`, whic
 
 | Process | Code | Job |
 |---|---|---|
-| Renderer | `poc/renderer/` | The UI. Sandboxed, and reaches the rest only through `window.api` |
-| Main | `poc/main.js`, `poc/lib/` | Sessions, status, changes, agents' files, git, pull requests |
-| PTY host | `poc/host/host.js` | Owns every PTY. Detached, and reached over a named pipe with a token |
+| Renderer | `app/renderer/` | The UI. Sandboxed, and reaches the rest only through `window.api` |
+| Main | `app/main.js`, `app/lib/` | Sessions, status, changes, agents' files, git, pull requests |
+| PTY host | `app/host/host.js` | Owns every PTY. Detached, and reached over a named pipe with a token |
 
 ## Main flows
 
@@ -59,7 +59,7 @@ Nothing in the core may need tmux or WSL (CLAUDE.md).
 
 Planned improvements are listed in `specs/improvements.md`.
 
-From `poc/README.md` and the session-lifetime skill:
+From `app/README.md` and the session-lifetime skill:
 
 - If the host takes over 3 seconds to answer at startup, agents kept running stay unlisted until a session is started.
 - Two busy sessions in one shared folder both list a file as unclear, unless a hook says who wrote it.

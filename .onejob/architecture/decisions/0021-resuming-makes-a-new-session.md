@@ -1,7 +1,7 @@
 # Resuming makes a new session and drops the old record
 status: accepted
 basis: stated
-governs: poc/lib/sessions.js, poc/lib/session-store.js
+governs: app/lib/sessions.js, app/lib/session-store.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "Resuming makes a new session and drops the old record".

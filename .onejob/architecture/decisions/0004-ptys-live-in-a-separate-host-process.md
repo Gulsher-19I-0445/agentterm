@@ -1,7 +1,7 @@
 # PTYs live in a separate host process
 status: accepted
 basis: stated
-governs: poc/host/**, poc/main.js, poc/lib/sessions.js
+governs: app/host/**, app/main.js, app/lib/sessions.js
 date: 2026-12-22
 
 Source: CLAUDE.md, Architecture rules ("Don't add code that ties a PTY's lifetime to the UI"), and feature_map.json `architecture_notes`.

@@ -1,7 +1,7 @@
 # Prompts are matched on the rendered screen
 status: accepted
 basis: stated
-governs: poc/lib/status.js, poc/lib/agents/**
+governs: app/lib/status.js, app/lib/agents/**
 date: 2026-12-22
 
 Source: specs/decisions.md, 2026-12-22, "Needs you" prompts are matched on the rendered screen (`@xterm/headless`), not the raw stream.

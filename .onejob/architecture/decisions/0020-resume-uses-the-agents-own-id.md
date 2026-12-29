@@ -1,7 +1,7 @@
 # A session is resumed with the id read from the agent's files
 status: accepted
 basis: stated
-governs: poc/lib/agents/**, poc/lib/plans.js, poc/lib/sessions.js
+governs: app/lib/agents/**, app/lib/plans.js, app/lib/sessions.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "A session is resumed with the conversation id read from the agent's own files, not one we choose at launch".
