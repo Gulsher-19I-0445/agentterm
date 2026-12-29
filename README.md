@@ -74,7 +74,7 @@ To create pull requests, install the [GitHub CLI](https://cli.github.com) and ru
 - There is no installer and no automatic update.
 - When two agents are busy in one shared folder, AgentTerm cannot always tell who wrote a file. Both sessions then list it under "Could be from another session", and pull requests leave it out. Isolation avoids this.
 - AgentTerm never deletes the worktrees it makes. Remove them with `git worktree remove`.
-- An HTML file that an agent writes can open by itself in the preview. Its scripts run in a sandboxed frame, but they can reach the network. To stop files from opening by themselves, turn off follow mode in the output toolbar.
+- An HTML file that an agent writes runs its scripts in a sandboxed preview, without network access. **Allow Network** in the output toolbar turns access on for that page. The preview does not load other local files, such as a stylesheet next to the page.
 - Usage figures and plans are read from the agents' own files. An agent update can change those formats. Usage then shows "not available", and plans may stop appearing.
 
 The [app's README](poc/README.md#known-limits) has the full list.

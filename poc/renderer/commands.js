@@ -32,6 +32,8 @@ const COMMANDS = [
   { id: 'usage', title: 'Show or Hide Usage', when: hasSession, run: () => usageMeter.toggle() },
   { id: 'follow', title: 'Toggle Follow Mode', when: hasSession, run: () => toggleFollow() },
   { id: 'outline', title: 'Toggle Document Outline', when: () => isMarkdownPreview(active()), run: () => toggleOutline() },
+  { id: 'allowNetwork', title: 'Allow Network Access for This Page', when: () => isHtmlPreview(active()) && !sessionTab(active()).network, run: () => allowNetwork(true) },
+  { id: 'blockNetwork', title: 'Block Network Access for This Page', when: () => isHtmlPreview(active()) && sessionTab(active()).network, run: () => allowNetwork(false) },
   { id: 'preview', title: 'Open Preview', when: () => hasOtherView(active(), 'preview'), run: () => switchView('preview') },
   { id: 'diff', title: 'Open Changes', when: () => hasOtherView(active(), 'diff'), run: () => switchView('diff') },
   { id: 'edit', title: 'Edit Markdown', when: () => canEdit(active()), run: () => markdownEditor.toggle() },

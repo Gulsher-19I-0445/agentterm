@@ -47,6 +47,7 @@ Each file has an H1 and one paragraph, then four H2s in this order: `Sub-feature
 - [Pull request](pull-request.md): commit, push and open a pull request, and watch its checks (D3).
 - [Clickable paths](clickable-paths.md): open files and URLs from the terminal (B2).
 - [Markdown preview](markdown-preview.md): read rendered documents (B3).
+- [HTML preview](html-preview.md): run a page an agent wrote, without network access until the user allows it.
 - [Agent plans](agent-plans.md): plans that agents write in their own folders (B1).
 
 Not mapped: copy and paste (covered by `test:app`), WSL sessions, folders without git, and resizing panels.

@@ -27,7 +27,8 @@ runPart(async () => {
   type(a, "Add-Content docs\\plan.md 'By the agent'");
   check('B7 without edits, the editor follows the file', await until(() => editor().getValue().includes('By the agent')), editor().getValue().slice(-60));
   typeText('Mine. ');
-  type(a, "Add-Content docs\\plan.md 'Agent again'");
+  // Something may still have the file open after the change before.
+  type(a, "while ($true) { try { Add-Content docs\\plan.md 'Agent again' -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 100 } }");
   check('B7 a change under unsaved edits is announced', await until(() => !$('#mdConflict').hidden) && editor().getValue().startsWith('Mine. '), editor().getValue().slice(0, 40));
   save();
   await until(() => asked.length);

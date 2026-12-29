@@ -342,6 +342,7 @@ let renderToken = 0;
 
 // `beside` keeps the markdown editor next to the view.
 function showView(id, beside = false) {
+  if (id !== 'frameHost') htmlPreview.close();
   $('#outBody').classList.toggle('editing', beside);
   for (const v of document.querySelectorAll('.out-view')) v.classList.toggle('active', v.id === id);
 }
@@ -366,6 +367,7 @@ function renderOutputTabs(s) {
 }
 
 const isMarkdownPreview = s => sessionTab(s)?.view === 'preview' && kindOf(s.activeTab) === 'markdown';
+const isHtmlPreview = s => sessionTab(s)?.view === 'preview' && kindOf(s.activeTab) === 'html';
 const isEditing = s => sessionTab(s)?.view === 'edit';
 const canEdit = s => Boolean(sessionTab(s)) && !isEditing(s) && kindOf(s.activeTab) === 'markdown';
 const hasEdits = s => Boolean(sessionTab(s)) && markdownEditor.isDirty(sessionTab(s));
@@ -397,6 +399,11 @@ function renderToolbar(s, tab) {
   const acts = [followBtn];
   if (isMarkdownPreview(s)) {
     acts.push(`<button class="icon-btn small ${state.outline ? 'active' : ''}" data-act="outline" title="Toggle outline">${icon('list-tree')}</button>`);
+  }
+  if (isHtmlPreview(s)) {
+    acts.push(tab.network
+      ? '<button class="btn small secondary" data-act="blockNetwork" title="This page can reach the network">Block Network</button>'
+      : '<button class="btn small secondary" data-act="allowNetwork" title="This page cannot reach the network">Allow Network</button>');
   }
   if (isEditing(s)) {
     acts.push(`<button class="icon-btn small" data-act="saveEdits" title="Save (Ctrl+S)">${icon('save')}</button>`,
@@ -444,9 +451,8 @@ async function renderOutputs() {
       return showView('imgHost');
     }
     if (kind === 'html') {
-      const f = $('#frameHost');
-      f.src = `${data.fileUrl}?t=${Date.now()}`;
-      return showView('frameHost');
+      showView('frameHost');
+      return htmlPreview.open(data.fileUrl, Boolean(tab.network));
     }
     await monacoReady;
     const { html, headings } = await markdownPreview.render(tab.draft?.text ?? data.modified, { fileUrl: data.fileUrl, monaco });
@@ -920,6 +926,9 @@ function toggleFollow() { state.follow = !state.follow; store.set('follow', stat
 function toggleOutline() { state.outline = !state.outline; store.set('outline', state.outline); renderOutputs(); }
 function toggleUnclear() { const s = active(); s.showUnclear = !s.showUnclear; renderChanges(); }
 function toggleOthers() { const s = active(); s.showOthers = !s.showOthers; renderChanges(); }
+// Lasts until the tab is closed, also when the agent changes the page.
+function allowNetwork(isAllowed) { sessionTab(active()).network = isAllowed; renderOutputs(); }
+
 function switchView(view) { sessionTab(active()).view = view; diffShowing = null; renderOutputs(); }
 
 function toggleInlineDiff() {

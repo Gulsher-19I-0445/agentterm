@@ -13,9 +13,28 @@ const ADDRESS_FILE = 'pty-host.json';
 const START_TIMEOUT_MS = 10000;
 const REPLY_TIMEOUT_MS = 3000;
 const RETRY_MS = 100;
+const END_TIMEOUT_MS = 5000;
 const GONE = new Set(['ENOENT', 'ECONNREFUSED']); // no address, or nothing listens there
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function isRunning(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch (err) { return err.code === 'EPERM'; }
+}
+
+// Ends a process and everything it started. taskkill also fails for a process that is already ending, so what counts
+// is whether one it names is still running.
+async function endTree(pid) {
+  const failure = await new Promise(resolve => {
+    execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, (err, _stdout, stderr) => resolve(err && { err, stderr }));
+  });
+  if (!failure) return;
+  const pids = [pid, ...(failure.stderr.match(/\d+/g) || []).map(Number)]; // the text around them is in the user's language
+  for (const deadline = Date.now() + END_TIMEOUT_MS; pids.some(isRunning); await sleep(50)) {
+    if (Date.now() > deadline) throw failure.err;
+  }
+}
 
 // `ms` may be Infinity: a paused host takes only a few connections, so waiting on one is better than trying again.
 function connect({ pipe, token }, ms = REPLY_TIMEOUT_MS) {
@@ -115,9 +134,7 @@ class PtyHost extends EventEmitter {
     catch (err) { if (GONE.has(err.code)) return; } // its process id may be another program's by now
     if (!address.pid) throw new Error('The PTY host was started by an older version. End it in Task Manager');
     if (process.platform !== 'win32') return void process.kill(address.pid, 'SIGKILL');
-    await new Promise((resolve, reject) => {
-      execFile('taskkill.exe', ['/PID', String(address.pid), '/T', '/F'], { windowsHide: true }, err => (err ? reject(err) : resolve()));
-    });
+    await endTree(address.pid);
   }
 
   static async open(dir) {
