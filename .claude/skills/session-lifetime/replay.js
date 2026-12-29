@@ -6,9 +6,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const POC = path.resolve(__dirname, '..', '..', '..', 'poc');
-require(path.join(POC, 'test', 'hide-consoles'));
-const changes = require(path.join(POC, 'lib', 'changes'));
+const APP = path.resolve(__dirname, '..', '..', '..', 'app');
+require(path.join(APP, 'test', 'hide-consoles'));
+const changes = require(path.join(APP, 'lib', 'changes'));
 const gates = new Map(); // repo -> { opened, disposed }: what trackGit and dispose wait for there, if anything
 changes.trackGit = async (root, dir) => {
   const gate = gates.get(root);
@@ -17,10 +17,10 @@ changes.trackGit = async (root, dir) => {
   const finish = async () => { await gate?.disposed; };
   return { isContinued: true, changes: async () => [], original: async () => ({ exists: false }), settle: finish, dispose: finish };
 };
-const { PtyHost } = require(path.join(POC, 'host', 'client'));
-const { Sessions } = require(path.join(POC, 'lib', 'sessions')); // after the replacement above
-const { detectShells } = require(path.join(POC, 'lib', 'shells'));
-const { pauseProcess } = require(path.join(POC, 'test', 'helpers'));
+const { PtyHost } = require(path.join(APP, 'host', 'client'));
+const { Sessions } = require(path.join(APP, 'lib', 'sessions')); // after the replacement above
+const { detectShells } = require(path.join(APP, 'lib', 'shells'));
+const { pauseProcess } = require(path.join(APP, 'test', 'helpers'));
 
 const ENDS_WITHIN_MS = 6000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));

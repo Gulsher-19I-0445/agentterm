@@ -1,7 +1,7 @@
 # A write that may be another session's is grouped, not hidden
 status: accepted
 basis: stated
-governs: poc/lib/changes.js, poc/lib/sessions.js, poc/renderer/app.js
+governs: app/lib/changes.js, app/lib/sessions.js, app/renderer/app.js
 date: 2026-12-22
 
 Source: specs/decisions.md, 2026-12-22: in a shared folder, a write made while only another session was active goes under "Likely from other sessions".

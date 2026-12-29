@@ -4,10 +4,10 @@
       "name": "app-shell",
       "purpose": "The Electron main process and preload: owns the window, routes IPC to sessions, and decides at quit whether agents end or run on",
       "paths": [
-        "poc/main.js",
-        "poc/preload.js",
-        "poc/package.json",
-        "poc/package-lock.json"
+        "app/main.js",
+        "app/preload.js",
+        "app/package.json",
+        "app/package-lock.json"
       ],
       "invariants": [
         "The only app code that imports Electron. It passes Electron's paths and the PTY host into lib/ as arguments",
@@ -19,9 +19,9 @@
       "name": "pty-host",
       "purpose": "The separate process that owns every PTY, the client the main process uses to reach it, and their newline-delimited JSON protocol",
       "paths": [
-        "poc/host/",
-        "poc/test/host.test.js",
-        "poc/test/leftovers.test.js"
+        "app/host/",
+        "app/test/host.test.js",
+        "app/test/leftovers.test.js"
       ],
       "invariants": [
         "The host process knows nothing about agents, git or windows; `info` is stored and returned without being read",
@@ -35,17 +35,17 @@
       "name": "sessions",
       "purpose": "A session's whole life: create, isolate in a worktree, name, show, reattach, resume, save files, close. Wires every other lib module together",
       "paths": [
-        "poc/lib/sessions.js",
-        "poc/lib/session-store.js",
-        "poc/lib/groups.js",
-        "poc/lib/json-file.js",
-        "poc/lib/prompt-line.js",
-        "poc/test/sessions.test.js",
-        "poc/test/groups.test.js",
-        "poc/test/reattach.test.js",
-        "poc/test/resume.test.js",
-        "poc/test/save.test.js",
-        "poc/test/prompt-line.test.js",
+        "app/lib/sessions.js",
+        "app/lib/session-store.js",
+        "app/lib/groups.js",
+        "app/lib/json-file.js",
+        "app/lib/prompt-line.js",
+        "app/test/sessions.test.js",
+        "app/test/groups.test.js",
+        "app/test/reattach.test.js",
+        "app/test/resume.test.js",
+        "app/test/save.test.js",
+        "app/test/prompt-line.test.js",
         ".claude/skills/session-lifetime/"
       ],
       "invariants": [
@@ -60,8 +60,8 @@
       "name": "status",
       "purpose": "Works out Working, Needs you, Idle, Exited or Error from the terminal stream and hook events",
       "paths": [
-        "poc/lib/status.js",
-        "poc/test/status.test.js"
+        "app/lib/status.js",
+        "app/test/status.test.js"
       ],
       "invariants": [
         "Signals are stored as facts, and deriveStatus() is the only place that ranks them",
@@ -72,9 +72,9 @@
       "name": "change-tracking",
       "purpose": "What differs in a folder since the session started, and which session a write in a shared folder belongs to. Also the git helpers",
       "paths": [
-        "poc/lib/changes.js",
-        "poc/lib/git.js",
-        "poc/test/changes.test.js"
+        "app/lib/changes.js",
+        "app/lib/git.js",
+        "app/test/changes.test.js"
       ],
       "invariants": [
         "Tracking never touches the user's index, stash or object store",
@@ -86,10 +86,10 @@
       "name": "agent-adapters",
       "purpose": "Everything specific to one agent: command, resume command, prompt wording, conversation and plan files, usage records, hook setup. Also the JSON-lines reader and the usage sums they use",
       "paths": [
-        "poc/lib/agents/",
-        "poc/lib/jsonl.js",
-        "poc/lib/usage.js",
-        "poc/test/usage.test.js"
+        "app/lib/agents/",
+        "app/lib/jsonl.js",
+        "app/lib/usage.js",
+        "app/test/usage.test.js"
       ],
       "invariants": [
         "An adapter is optional in every part: an agent without one still runs as a plain terminal",
@@ -102,11 +102,11 @@
       "name": "agent-records",
       "purpose": "Polls agents' own folders through the adapters and links each conversation, its plans and its usage to a session",
       "paths": [
-        "poc/lib/plans.js",
-        "poc/lib/processes.js",
-        "poc/test/plans.test.js",
-        "poc/test/plans-match.test.js",
-        "poc/test/plans-wsl.test.js"
+        "app/lib/plans.js",
+        "app/lib/processes.js",
+        "app/test/plans.test.js",
+        "app/test/plans-match.test.js",
+        "app/test/plans-wsl.test.js"
       ],
       "invariants": [
         "Names no agent; reaches them only through AGENTS and records()",
@@ -117,9 +117,9 @@
       "name": "hooks",
       "purpose": "Receives agents' hook events on a loopback port, and installs or removes the hooks in their settings",
       "paths": [
-        "poc/lib/hook-server.js",
-        "poc/lib/hook-setup.js",
-        "poc/test/hooks.test.js"
+        "app/lib/hook-server.js",
+        "app/lib/hook-setup.js",
+        "app/test/hooks.test.js"
       ],
       "invariants": [
         "Hooks only add precision: if the server cannot start, sessions work without it",
@@ -131,9 +131,9 @@
       "name": "pull-requests",
       "purpose": "Drafts, commits, pushes and opens a session's pull request with gh, then polls its checks",
       "paths": [
-        "poc/lib/pull-request.js",
-        "poc/test/pull-request.test.js",
-        "poc/test/fake-gh.js"
+        "app/lib/pull-request.js",
+        "app/test/pull-request.test.js",
+        "app/test/fake-gh.js"
       ],
       "invariants": [
         "Commits only files the dialog listed, and in a shared folder only the session's own",
@@ -144,10 +144,10 @@
       "name": "shells-and-paths",
       "purpose": "Finds and launches PowerShell, pwsh, Git Bash and WSL, converts paths between them, and finds paths and URLs in terminal output",
       "paths": [
-        "poc/lib/shells.js",
-        "poc/lib/paths.js",
-        "poc/lib/links.js",
-        "poc/test/links.test.js"
+        "app/lib/shells.js",
+        "app/lib/paths.js",
+        "app/lib/links.js",
+        "app/test/links.test.js"
       ],
       "invariants": [
         "A path from untrusted text is never opened on a network share, because Windows would send the user's credentials (isLocal)",
@@ -159,10 +159,10 @@
       "name": "user-config",
       "purpose": "The user's settings and launch presets, in JSON files they may edit by hand",
       "paths": [
-        "poc/lib/settings.js",
-        "poc/lib/presets.js",
-        "poc/test/settings.test.js",
-        "poc/test/presets.test.js"
+        "app/lib/settings.js",
+        "app/lib/presets.js",
+        "app/test/settings.test.js",
+        "app/test/presets.test.js"
       ],
       "invariants": [
         "A file with a mistake is never overwritten: presets refuse to save over it, settings set it aside",
@@ -173,10 +173,10 @@
       "name": "documents",
       "purpose": "Renders untrusted markdown safely, and edits it beside a live preview",
       "paths": [
-        "poc/renderer/markdown.js",
-        "poc/renderer/markdown-editor.js",
-        "poc/test/app/documents.part.js",
-        "poc/test/app/markdown-editor.part.js"
+        "app/renderer/markdown.js",
+        "app/renderer/markdown-editor.js",
+        "app/test/app/documents.part.js",
+        "app/test/app/markdown-editor.part.js"
       ],
       "invariants": [
         "HTML made from a document goes through DOMPurify in an inert document before it reaches the page",
@@ -188,8 +188,8 @@
       "name": "feedback",
       "purpose": "The one comment model for documents and diffs, and the one way comments reach an agent",
       "paths": [
-        "poc/renderer/comments.js",
-        "poc/test/app/comments.part.js"
+        "app/renderer/comments.js",
+        "app/test/app/comments.part.js"
       ],
       "invariants": [
         "Quotes are stripped of control characters, so a document cannot end the paste and run something",
@@ -200,7 +200,7 @@
       "name": "ui",
       "purpose": "The rest of the window: session list, terminals, panes, outputs, dialogs, usage meter and the command table",
       "paths": [
-        "poc/renderer/"
+        "app/renderer/"
       ],
       "invariants": [
         "Reaches the system only through window.api from preload.js",
@@ -212,7 +212,7 @@
       "name": "test-harness",
       "purpose": "The suite that drives the real app, shared test helpers and stand-in programs, and the verify skill",
       "paths": [
-        "poc/test/",
+        "app/test/",
         ".claude/skills/verify/"
       ],
       "invariants": [
@@ -225,7 +225,7 @@
       "paths": [
         "CLAUDE.md",
         "README.md",
-        "poc/README.md",
+        "app/README.md",
         "feature_map.json",
         "specs/",
         ".gitignore"

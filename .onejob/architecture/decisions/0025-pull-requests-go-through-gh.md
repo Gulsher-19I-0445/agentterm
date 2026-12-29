@@ -1,7 +1,7 @@
 # Pull requests go through gh, with text made from the session
 status: accepted
 basis: stated
-governs: poc/lib/pull-request.js, poc/renderer/pull-request.js
+governs: app/lib/pull-request.js, app/renderer/pull-request.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "Pull requests go through `gh`, and the title and description are made from the session's name, commits and files".

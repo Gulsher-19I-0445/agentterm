@@ -1,7 +1,7 @@
 # Agents' folders are polled every second, not watched
 status: accepted
 basis: stated
-governs: poc/lib/plans.js, poc/lib/agents/**, poc/lib/jsonl.js
+governs: app/lib/plans.js, app/lib/agents/**, app/lib/jsonl.js
 date: 2026-12-22
 
 Source: specs/decisions.md, 2026-12-22, "Agents' folders are checked every second instead of watched".

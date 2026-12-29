@@ -35,7 +35,7 @@ function findJava() {
 const sessionsIn = text => [...text.matchAll(/(\w+) :> "(\w+)"/g)].map(([, id, step]) => [id, step]);
 const added = (before, after) => (after.match(/\bs\d\b/g) || []).filter(id => !before.includes(id));
 
-// What each action means to someone reading poc/. `id` is the session it is about.
+// What each action means to someone reading app/. `id` is the session it is about.
 const STEPS = {
   StartApp: () => 'The user starts the app',
   Reattach: (_id, _message, { silent }) => (silent === 'TRUE' ? 'The PTY host does not answer in time: the window opens with a warning' : 'reattach() finishes and the window opens'),

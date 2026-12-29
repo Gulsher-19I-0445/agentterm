@@ -1,7 +1,7 @@
 # Git changes are found by comparing two private trees
 status: accepted
 basis: stated
-governs: poc/lib/changes.js, poc/lib/git.js
+governs: app/lib/changes.js, app/lib/git.js
 date: 2026-12-22
 
 Source: specs/decisions.md, 2026-12-22, "Git changes are found by comparing two trees written with a temporary index and object store".

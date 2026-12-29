@@ -1,7 +1,7 @@
 # A user's file is not overwritten with changes they have not seen
 status: accepted
 basis: stated
-governs: poc/lib/sessions.js, poc/lib/hook-setup.js, poc/lib/presets.js, poc/lib/settings.js, poc/renderer/markdown-editor.js
+governs: app/lib/sessions.js, app/lib/hook-setup.js, app/lib/presets.js, app/lib/settings.js, app/renderer/markdown-editor.js
 date: 2026-12-22
 
 Source: CLAUDE.md, Things to watch for: "never overwrite a file that changed on disk without warning. Confirm before a rollback or merge."

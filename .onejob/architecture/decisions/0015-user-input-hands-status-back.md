@@ -1,7 +1,7 @@
 # An interruption or answer hands the status back to the heuristics
 status: accepted
 basis: stated
-governs: poc/lib/status.js, poc/lib/agents/hooks.js
+governs: app/lib/status.js, app/lib/agents/hooks.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "An Escape, Ctrl+C or answer to a prompt hands the status back to the heuristics".

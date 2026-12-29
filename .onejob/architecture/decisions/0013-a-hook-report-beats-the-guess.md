@@ -1,7 +1,7 @@
 # A hook's report beats the guess of who wrote a file
 status: accepted
 basis: stated
-governs: poc/lib/changes.js, poc/lib/sessions.js, poc/lib/agents/hooks.js
+governs: app/lib/changes.js, app/lib/sessions.js, app/lib/agents/hooks.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "A hook's report beats the guess of who wrote a file, for 5 seconds after the write".

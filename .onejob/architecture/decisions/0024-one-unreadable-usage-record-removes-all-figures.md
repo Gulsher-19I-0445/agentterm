@@ -1,7 +1,7 @@
 # One unreadable usage record removes all of a session's figures
 status: accepted
 basis: stated
-governs: poc/lib/usage.js, poc/lib/jsonl.js, poc/lib/agents/**, poc/lib/plans.js, poc/renderer/usage.js
+governs: app/lib/usage.js, app/lib/jsonl.js, app/lib/agents/**, app/lib/plans.js, app/renderer/usage.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "One usage record that cannot be read removes all figures of that session". CLAUDE.md has the wider rule: if parsing fails, show "not available", never a guessed figure.

@@ -60,4 +60,4 @@ The choice is `keepAgentsRunning` in `settings.json`, in the app's data folder.
 - A folder inside WSL opens only with isolation off. Its changes are checked every 3 seconds, and follow mode does not open them.
 
 ## Debug harness
-Set `POC_SCRIPT=<file.js>` to run JS in the window after load (`window.__poc` exposes helpers). Add `POC_SCREENSHOT=<out.png>` to capture the window and quit, and `POC_DEBUG=1` to print the window's console. `test/app/` uses this.
+Set `AGENTTERM_SCRIPT=<file.js>` to run JS in the window after load (`window.__agentterm` exposes helpers). Add `AGENTTERM_SCREENSHOT=<out.png>` to capture the window and quit, and `AGENTTERM_DEBUG=1` to print the window's console. `test/app/` uses this.

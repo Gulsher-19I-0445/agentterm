@@ -1,10 +1,10 @@
 # Contributing to AgentTerm
 
-The app is in `poc/`. Its [README](poc/README.md) describes the layout, and [`specs/decisions.md`](specs/decisions.md) records why things are the way they are.
+The app is in `app/`. Its [README](app/README.md) describes the layout, and [`specs/decisions.md`](specs/decisions.md) records why things are the way they are.
 
 ## Run the tests
 
-In `poc/`, run the two suites one after the other. Together they overload the computer and time out.
+In `app/`, run the two suites one after the other. Together they overload the computer and time out.
 
 ```
 npm test

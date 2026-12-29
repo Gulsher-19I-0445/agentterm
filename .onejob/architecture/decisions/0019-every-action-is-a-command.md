@@ -1,7 +1,7 @@
 # Every action is a row in one command table
 status: accepted
 basis: stated
-governs: poc/renderer/**
+governs: app/renderer/**
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "Every action is a row in one command table, and buttons only name a command". A9 has the same acceptance criterion.

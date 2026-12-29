@@ -13,6 +13,10 @@ const { PtyHost } = require('./host/client');
 
 const isWin = process.platform === 'win32';
 
+// The app's first name. Its data folder stays in use, because sessions and worktrees hold full paths into it.
+const oldData = path.join(app.getPath('appData'), 'AgentTerm POC');
+if (!app.commandLine.hasSwitch('user-data-dir') && fs.existsSync(oldData)) app.setPath('userData', oldData);
+
 let win = null;
 let endSessions = false; // whether to end the agents this time, whatever the setting says
 let shellsFound = null;
@@ -146,23 +150,23 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
-  if (process.env.POC_DEBUG) {
+  if (process.env.AGENTTERM_DEBUG) {
     win.webContents.on('console-message', e => console.log(`[renderer:${e.level}] ${e.message}`));
   }
-  if (process.env.POC_SCRIPT) win.webContents.once('did-finish-load', runDebugScript);
+  if (process.env.AGENTTERM_SCRIPT) win.webContents.once('did-finish-load', runDebugScript);
 }
 
 // Debug hook: run a script in the renderer, then optionally screenshot and quit.
 async function runDebugScript() {
-  try { await win.webContents.executeJavaScript(fs.readFileSync(process.env.POC_SCRIPT, 'utf8')); }
-  catch (err) { console.error('POC_SCRIPT failed', err); }
-  if (!process.env.POC_SCREENSHOT) return;
+  try { await win.webContents.executeJavaScript(fs.readFileSync(process.env.AGENTTERM_SCRIPT, 'utf8')); }
+  catch (err) { console.error('AGENTTERM_SCRIPT failed', err); }
+  if (!process.env.AGENTTERM_SCREENSHOT) return;
   win.show();
   win.focus();
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const img = await win.capturePage();
-      fs.writeFileSync(process.env.POC_SCREENSHOT, img.toPNG());
+      fs.writeFileSync(process.env.AGENTTERM_SCREENSHOT, img.toPNG());
       break;
     } catch (err) {
       console.error('capture failed, retrying', err.message);

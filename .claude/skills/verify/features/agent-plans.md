@@ -16,10 +16,10 @@ A plan that an agent writes in its own hidden folder opens beside the session th
 
 ## Driving it with drive.js
 
-Preconditions: baseline. `poc/test/fake-agent.js` stands in for the real agents.
+Preconditions: baseline. `app/test/fake-agent.js` stands in for the real agents.
 
-- **Claude Code plan.** `drive session claude --command "node \"$(pwd -W)/poc/test/fake-agent.js\" claude one"`, then `drive wait '#mdBody' 'Plan one' --timeout 15000`. `drive wait '#breadcrumbs' 'one.md\s+Plan'` and `drive wait '#artifactList' 'one.md[^]*Plan'` match.
-- **Copilot CLI plan.** `drive session copilot --command "node \"$(pwd -W)/poc/test/fake-agent.js\" copilot two"`, then `drive wait '#outTabs' 'plan.md[^]*design.md' --timeout 15000` and `drive wait '#mdBody' 'Plan two|Design'`. `drive read '#artifactList'` doesn't list `one.md`.
+- **Claude Code plan.** `drive session claude --command "node \"$(pwd -W)/app/test/fake-agent.js\" claude one"`, then `drive wait '#mdBody' 'Plan one' --timeout 15000`. `drive wait '#breadcrumbs' 'one.md\s+Plan'` and `drive wait '#artifactList' 'one.md[^]*Plan'` match.
+- **Copilot CLI plan.** `drive session copilot --command "node \"$(pwd -W)/app/test/fake-agent.js\" copilot two"`, then `drive wait '#outTabs' 'plan.md[^]*design.md' --timeout 15000` and `drive wait '#mdBody' 'Plan two|Design'`. `drive read '#artifactList'` doesn't list `one.md`.
 - **Switch back.** `drive press Ctrl+PageUp`, then `drive wait '#mdBody' 'Plan one'`. `drive read '#artifactList'` lists only `one.md`. Save with `drive evidence plan-before`.
 - **Live edit.** `printf '# Edited\n' > "$RUN/scratch/claude/plans/one.md"`, then `drive wait '#mdBody' 'Edited' --timeout 3000`. It must match within 3 seconds. Save with `drive evidence plan-after`.
 - **Close and reopen.** `drive click '#outTabs .tab.active .close'`, then `drive wait '#outEmpty' 'Waiting for the agent'`. Reopen with `drive click '#artifactList .row' --text 'one.md'`, then `drive wait '#mdBody' 'Edited'`.

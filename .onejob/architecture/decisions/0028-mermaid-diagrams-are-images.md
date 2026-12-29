@@ -1,7 +1,7 @@
 # Mermaid diagrams are shown as images
 status: accepted
 basis: stated
-governs: poc/renderer/markdown.js
+governs: app/renderer/markdown.js
 date: 2026-12-22
 
 Source: specs/decisions.md, 2026-12-22, "Mermaid diagrams are shown as `<img>`".

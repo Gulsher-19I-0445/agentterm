@@ -968,5 +968,5 @@ async function init() {
   await api.showAllSessions();
 }
 
-// Test hook used by POC_SCRIPT debug runs.
-window.__poc = { state, startSession, closeSession, activate, openOutput, openDialog, viewFor, followLink, ready: init() };
+// Test hook used by AGENTTERM_SCRIPT debug runs.
+window.__agentterm = { state, startSession, closeSession, activate, openOutput, openDialog, viewFor, followLink, ready: init() };

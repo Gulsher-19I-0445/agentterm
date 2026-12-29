@@ -9,7 +9,7 @@ async function until(fn, ms = 10000) {
 }
 let clipboard = '';
 Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { clipboard = t; }, readText: async () => clipboard } });
-const { state, startSession, activate, openOutput, ready } = window.__poc;
+const { state, startSession, activate, openOutput, ready } = window.__agentterm;
 
 const open = (isolate, shellKind = 'powershell') => startSession({ agentId: 'shell', command: '', folder: REPO, isolate, shellKind });
 const type = (s, text) => api.write(s.info.id, `${text}\r`);

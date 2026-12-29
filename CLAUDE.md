@@ -1,13 +1,13 @@
 # CLAUDE.md
 
-AgentTerm is a Windows-first desktop workspace for running any CLI coding agent, with plans, specs and diffs visible beside the terminal. It is currently a proof of concept.
+AgentTerm is a Windows-first desktop workspace for running any CLI coding agent, with plans, specs and diffs visible beside the terminal. It is an early preview that runs from source.
 
 - `feature_map.json`: source of truth for scope, dependencies, acceptance criteria and status
 - `README.md`: overview, roadmap and architecture summary
 
 ## Commands
 
-Run these in `poc/`.
+Run these in `app/`.
 
 - Install: `npm install`
 - Run in development: `npm start`
@@ -18,12 +18,12 @@ Run these in `poc/`.
 
 ## Repository layout
 
-- `poc/main.js`, `poc/preload.js`: the window and its IPC
-- `poc/host/`: the PTY host process and the client the UI uses to reach it
-- `poc/lib/`: sessions, status, change tracking, shells, paths and links. No Electron imports
-- `poc/lib/agents/`: one adapter per agent
-- `poc/renderer/`: the UI, as plain scripts
-- `poc/test/`: tests. `test/app/` drives the real app
+- `app/main.js`, `app/preload.js`: the window and its IPC
+- `app/host/`: the PTY host process and the client the UI uses to reach it
+- `app/lib/`: sessions, status, change tracking, shells, paths and links. No Electron imports
+- `app/lib/agents/`: one adapter per agent
+- `app/renderer/`: the UI, as plain scripts
+- `app/test/`: tests. `test/app/` drives the real app
 - `specs/`: decisions
 
 ## Workflow

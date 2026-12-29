@@ -15,11 +15,11 @@ A user turns a session's work into a GitHub pull request, and watches its checks
 
 ## Driving it with drive.js
 
-Never use a real repo or the real `gh`: creating a pull request publishes it. Launch with the stand-in from `poc/test/fake-gh.js`:
+Never use a real repo or the real `gh`: creating a pull request publishes it. Launch with the stand-in from `app/test/fake-gh.js`:
 
 ```bash
 GH=$(mktemp -d); echo '[{"name":"build","bucket":"pending"}]' > "$GH/checks.json"
-eval "$(node -e 'const e={PATH:process.env.PATH};require("./poc/test/fake-gh").install(process.argv[1],e);for(const k of ["FAKE_GH_DIR","NODE_OPTIONS"])console.log(`export ${k}=${JSON.stringify(e[k])}`)' "$(cygpath -m "$GH")")"
+eval "$(node -e 'const e={PATH:process.env.PATH};require("./app/test/fake-gh").install(process.argv[1],e);for(const k of ["FAKE_GH_DIR","NODE_OPTIONS"])console.log(`export ${k}=${JSON.stringify(e[k])}`)' "$(cygpath -m "$GH")")"
 export PATH="$GH:$PATH"
 drive launch
 ```

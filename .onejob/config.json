@@ -1,7 +1,7 @@
 {
   "checkpointGate": true,
   "commands": {
-    "test": "npm --prefix poc test",
-    "test:app": "npm --prefix poc run test:app"
+    "test": "npm --prefix app test",
+    "test:app": "npm --prefix app run test:app"
   }
 }

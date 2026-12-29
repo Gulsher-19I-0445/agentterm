@@ -1,7 +1,7 @@
 # No session runs unseen or without an easy way to close it
 status: accepted
 basis: stated
-governs: poc/main.js, poc/lib/sessions.js, poc/host/**, poc/renderer/**
+governs: app/main.js, app/lib/sessions.js, app/host/**, app/renderer/**
 date: 2026-12-28
 
 Source: specs/decisions.md, 2026-12-28. The owner said no session should run without the user knowing, or without an easy way to close it.

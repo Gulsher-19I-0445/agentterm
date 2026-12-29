@@ -3,7 +3,7 @@
 \* processes joined by a local socket. This model runs their steps in every order.
 \*
 \* One action is one uninterrupted run of JavaScript, from one `await` or event to the next.
-\* Each action names the code it stands for (paths are under poc/). SKILL.md has the coverage table.
+\* Each action names the code it stands for (paths are under app/). SKILL.md has the coverage table.
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS

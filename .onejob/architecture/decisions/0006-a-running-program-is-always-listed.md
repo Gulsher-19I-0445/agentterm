@@ -1,7 +1,7 @@
 # A running program is always listed
 status: accepted
 basis: stated
-governs: poc/lib/sessions.js, poc/host/**, poc/main.js
+governs: app/lib/sessions.js, app/host/**, app/main.js
 date: 2026-12-24
 
 Source: specs/decisions.md, 2026-12-24, "A program the PTY host runs is always listed, even if its folder can no longer be tracked".
